@@ -45,11 +45,13 @@ export function usePendingTournamentGames() {
         playerKeys: [...new Set([...ratings.flatMap((r) => [r.player_key, r.display_name]), ...mappings.map((m) => m.player_key)].filter((name): name is string => !!name).map((name) => name.trim().toLowerCase()))],
         discordIds: mappings.map((m) => m.discord_user_id).filter((id): id is string => !!id),
       };
-      const mine = (schedules as MatchSchedule[]).filter((s) => isActivityParticipant(s, identity));
-      const nums = [...new Set([...mine, ...reviews].map((r) => r.tournament_num))];
+      const openSeats = await readPages((from, to) => supabase.from("tournament_matches").select("tournament_num,player_name").is("placement", null).eq("is_backup", false).order("id").range(from, to));
+      const seatNums = openSeats.filter((r) => identity.playerKeys.includes(r.player_name.trim().toLowerCase())).map((r) => r.tournament_num);
+      const mine = (schedules as MatchSchedule[]).filter((s) => isActivityParticipant(s, identity) || seatNums.includes(s.tournament_num));
+      const nums = [...new Set([...mine.filter((s) => isActivityParticipant(s, identity)).map((s) => s.tournament_num), ...reviews.map((r) => r.tournament_num), ...seatNums])];
       if (!nums.length) return { rows: [], tournaments: [] };
       const [results, tournaments] = await Promise.all([
-        readPages((from, to) => supabase.from("tournament_matches").select("tournament_num,round_type,table_identifier,player_name,placement,points").in("tournament_num", nums).order("id").range(from, to)),
+        readPages((from, to) => supabase.from("tournament_matches").select("tournament_num,round_type,table_identifier,player_name,placement,points").in("tournament_num", nums).eq("is_backup", false).order("id").range(from, to)),
         readPages((from, to) => supabase.from("tournaments").select("tournament_num,name,hide_tournament_number").in("tournament_num", nums).order("tournament_num").range(from, to)),
       ]);
       return { rows: tournamentActivity(mine, results, reviews, identity, Date.now()), tournaments };

@@ -12,6 +12,12 @@ const schedule: MatchSchedule = {
 const classify = (s: MatchSchedule, results: TableResult[] = [], reviews: TournamentReview[] = []) => tournamentActivity([s], results, reviews, identity, now);
 
 describe("personal tournament activity", () => {
+  it("uses tournament seats when the schedule still lists the substituted player", () => {
+    const sub = { ...schedule, player_names: ["DrKeta", "Alice", "Bob", "Carol"], player_discord_ids: ["999", "456", "789", "012"], status: "ongoing", mode: "async" };
+    const seat = { tournament_num: 21, round_type: "Game 2", table_identifier: "Table 5", player_name: "Mark", placement: null, points: null };
+    expect(classify(sub, [seat]).map((r) => r.kind)).toEqual(["awaiting_result"]);
+    expect(tournamentActivity([], [seat], [], identity, now).map((r) => r.kind)).toEqual(["awaiting_result"]);
+  });
   it("includes pending votes for a seated player who has not voted", () => {
     expect(classify(schedule).map((r) => r.kind)).toEqual(["vote_needed"]);
   });

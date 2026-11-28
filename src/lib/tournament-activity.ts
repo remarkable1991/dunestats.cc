@@ -48,11 +48,19 @@ export function tournamentActivity(
     players.add(key(result.player_name));
     completed.set(id, players);
   }
+  // Seats in tournament_matches are authoritative (they follow substitutions); schedules may still list the original player.
+  const seated = new Map<string, TableResult>();
+  for (const result of results) {
+    if (identity.playerKeys.includes(key(result.player_name)) && result.round_type && result.table_identifier) seated.set(tableKey(result), result);
+  }
   const activity: TournamentActivity[] = [];
   const seen = new Set<string>();
+  const scheduled = new Set<string>();
   for (const schedule of schedules) {
     const id = tableKey(schedule);
-    if (!isActivityParticipant(schedule, identity) || reviewTables.has(id) || (completed.get(id)?.size ?? 0) >= 4 || seen.has(id)) continue;
+    if (!isActivityParticipant(schedule, identity) && !seated.has(id)) continue;
+    scheduled.add(id);
+    if ( reviewTables.has(id) || (completed.get(id)?.size ?? 0) >= 4 || seen.has(id)) continue;
     const status = (schedule.status ?? "").toLowerCase();
     let kind: TournamentActivity["kind"];
     if (status === "pending_votes") {
@@ -67,6 +75,13 @@ export function tournamentActivity(
     seen.add(id);
     activity.push({ id: schedule.id, tournament_num: schedule.tournament_num, round_type: schedule.round_type,
       table_identifier: schedule.table_identifier, kind, schedule, review: null });
+  }
+  for (const [id, seat] of seated) {
+    if (seen.has(id) || scheduled.has(id) || reviewTables.has(id) || (completed.get(id)?.size ?? 0) >= 4) continue;
+    if (seat.placement != null && seat.points != null) continue;
+    seen.add(id);
+    activity.push({ id: `seat:${id}`, tournament_num: seat.tournament_num, round_type: seat.round_type,
+      table_identifier: seat.table_identifier, kind: "awaiting_result", schedule: null, review: null });
   }
   for (const review of reviews) {
     const id = tableKey(review);

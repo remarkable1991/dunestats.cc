@@ -27,6 +27,7 @@ import { Upload as UploadIcon, Loader2, CheckCircle2, Maximize2, GripVertical, T
 import exampleMatch from "@/assets/example-match.png.asset.json";
 import { EloDeltaLine, TournamentTag } from "@/components/EloDelta";
 import { useUploaderIdentity } from "@/components/UploaderIdentityDialog";
+import { PendingTournamentGames } from "@/components/PendingTournamentGames";
 
 const TOURNAMENT_ROUND_OPTIONS = ["Game 1", "Game 2", "Game 3", "Finals"] as const;
 const TOURNAMENT_TABLE_OPTIONS = [
@@ -409,6 +410,7 @@ function UploadPage() {
     <div className="min-h-screen">
       <Navbar />
       <div className="container mx-auto px-4 py-10 max-w-5xl">
+        <div className="mb-6"><PendingTournamentGames /></div>
         <h1 className="font-display text-3xl mb-2">Upload a match</h1>
         <p className="text-muted-foreground mb-8">
           Drop your Dune Imperium Digital end-screen screenshot — analysis starts automatically.
