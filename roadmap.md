@@ -11,3 +11,8 @@
 - [x] Share the activity count across the panel and navigation, with table links and clear statuses.
 - [x] Pass nine classification tests and verify desktop/mobile signed-out views and a real ongoing table link.
 - [ ] Verify the personal panel while signed in — blocked because this user-managed Supabase project cannot supply a browser test session.
+
+# Stats format shortcuts
+
+- [x] Add official season-format shortcuts without changing the League-only selection or restricting dates.
+- [x] Preserve shareable filters across stats views and verify format selection, reset, and mobile layout; all six focused tests pass.

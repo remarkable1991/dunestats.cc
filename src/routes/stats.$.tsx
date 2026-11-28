@@ -40,6 +40,8 @@ function titleCaseConflict(raw: string) {
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { statsFormats, statsFormatSearch, selectedStatsFormat, type StatsFormat, type StatsFormatPreset } from "@/lib/stats-formats";
 
 type TriState = "any" | "true" | "false";
 
@@ -71,6 +73,7 @@ function TriSelect({ label, value, onChange }: { label: string; value: TriState;
 
 function FilterBar(props: {
   version: GameVersion;
+  formats: StatsFormat[]; selectedFormat: string; onFormatChange: (key: string) => void;
   fImmortality: TriState; setFImmortality: (v: TriState) => void;
   fEpic: TriState; setFEpic: (v: TriState) => void;
   fRiseOfIx: TriState; setFRiseOfIx: (v: TriState) => void;
@@ -79,6 +82,16 @@ function FilterBar(props: {
 }) {
   const { version } = props;
   return (
+    <>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <span className="text-xs uppercase tracking-wider text-muted-foreground">Season formats</span>
+        <ToggleGroup type="single" value={props.selectedFormat} onValueChange={(key) => { if (key) props.onFormatChange(key); }} size="sm" variant="outline" className="flex-wrap justify-start" aria-label="Season format">
+          <ToggleGroupItem value="all" className="text-xs data-[state=on]:bg-sand data-[state=on]:text-sand-foreground">All formats</ToggleGroupItem>
+          {props.formats.map((format) => (
+            <ToggleGroupItem key={format.key} value={format.key} className="text-xs data-[state=on]:bg-sand data-[state=on]:text-sand-foreground">{format.label}</ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </div>
     <div className="flex flex-wrap items-center gap-4 mb-4 p-3 rounded-md border border-border/60 bg-card/40">
       <TriSelect label="Immortality" value={props.fImmortality} onChange={props.setFImmortality} />
       {version === "ix" && (
@@ -98,6 +111,7 @@ function FilterBar(props: {
         <Switch id="compare-personal" checked={props.compare} onCheckedChange={props.onCompareChange} />
       </div>
     </div>
+    </>
   );
 }
 
@@ -220,6 +234,8 @@ function toneClass(personal: number | null, global: number, epsilon = 0.0001) {
 function StatsPage() {
   const navigate = useNavigate();
   const [allRows, setRows] = useState<Row[]>([]);
+  const [formatPresets, setFormatPresets] = useState<StatsFormatPreset[]>([]);
+  const formats = useMemo(() => statsFormats(formatPresets), [formatPresets]);
   const { leagueOnly, setLeagueOnly } = useLeagueOnlyView();
   const rows = useMemo(() => (leagueOnly ? allRows.filter((r) => r.games?.is_league) : allRows), [allRows, leagueOnly]);
   const [loading, setLoading] = useState(true);
@@ -244,6 +260,17 @@ function StatsPage() {
   const [fVerified, setFVerified] = useSearchState<"any" | "manual">("verified", "any");
   const [fLeader, setFLeader] = useSearchState<string>("leader", "any");
   const [fPlayer, setFPlayer] = useSearchState<string>("player", "");
+  const selectedFormat = selectedStatsFormat(formats, { version, immortality: fImmortality, riseOfIx: fRiseOfIx, baseLeaders: fBaseLeaders, epic: fEpic });
+  const applyFormat = (key: string) => {
+    const format = formats.find((item) => item.key === key) ?? null;
+    if (key !== "all" && !format) return;
+    void navigate({
+      to: "/stats/$",
+      params: { _splat: buildStatsPath(mode, advView, format?.version ?? "overall") },
+      search: (prev: Record<string, unknown>) => statsFormatSearch(prev, format),
+      resetScroll: false,
+    });
+  };
 
   useEffect(() => {
     if (version !== "ix") setFEpic("any");
@@ -300,6 +327,11 @@ function StatsPage() {
 
   useEffect(() => {
     setLoading(true);
+    void supabase.from("league_presets").select("id, name, board_type, start_date, expansions")
+      .order("start_date", { ascending: true })
+      .then(({ data, error }) => {
+        if (!error && data) setFormatPresets(data);
+      });
     (async () => {
       const PAGE = 1000;
       const out: Row[] = [];
@@ -973,6 +1005,7 @@ function StatsPage() {
             <TabsContent key={v.value} value={v.value}>
               <FilterBar
                 version={version}
+                formats={formats} selectedFormat={selectedFormat} onFormatChange={applyFormat}
                 fImmortality={fImmortality} setFImmortality={setFImmortality}
                 fEpic={fEpic} setFEpic={setFEpic}
                 fRiseOfIx={fRiseOfIx} setFRiseOfIx={setFRiseOfIx}
