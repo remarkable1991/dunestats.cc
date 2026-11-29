@@ -37,6 +37,7 @@ import { Route as AdminSurveyRouteImport } from './routes/admin/survey'
 import { Route as AdminTournamentEmailsRouteImport } from './routes/admin/tournament-emails'
 import { Route as AdminTournamentsRouteImport } from './routes/admin/tournaments'
 import { Route as AuthCallbackRouteImport } from './routes/auth_.callback'
+import { Route as AvailabilityTokenRouteImport } from './routes/availability.$token'
 import { Route as LeaderboardIndexRouteImport } from './routes/leaderboard.index'
 import { Route as LeaderboardSplatRouteImport } from './routes/leaderboard.$'
 import { Route as LfgIdRouteImport } from './routes/lfg_.$id'
@@ -195,6 +196,11 @@ const AuthCallbackRoute = AuthCallbackRouteImport.update({
   path: '/auth/callback',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AvailabilityTokenRoute = AvailabilityTokenRouteImport.update({
+  id: '/availability/$token',
+  path: '/availability/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LeaderboardIndexRoute = LeaderboardIndexRouteImport.update({
   id: '/leaderboard/',
   path: '/leaderboard/',
@@ -312,6 +318,7 @@ export interface FileRoutesByFullPath {
   '/admin/tournament-emails': typeof AdminTournamentEmailsRoute
   '/admin/tournaments': typeof AdminTournamentsRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/availability/$token': typeof AvailabilityTokenRoute
   '/leaderboard/$': typeof LeaderboardSplatRoute
   '/lfg/$id': typeof LfgIdRoute
   '/match/$matchId': typeof MatchMatchIdRoute
@@ -359,6 +366,7 @@ export interface FileRoutesByTo {
   '/admin/tournament-emails': typeof AdminTournamentEmailsRoute
   '/admin/tournaments': typeof AdminTournamentsRoute
   '/auth/callback': typeof AuthCallbackRoute
+  '/availability/$token': typeof AvailabilityTokenRoute
   '/leaderboard/$': typeof LeaderboardSplatRoute
   '/lfg/$id': typeof LfgIdRoute
   '/match/$matchId': typeof MatchMatchIdRoute
@@ -407,6 +415,7 @@ export interface FileRoutesById {
   '/admin/tournament-emails': typeof AdminTournamentEmailsRoute
   '/admin/tournaments': typeof AdminTournamentsRoute
   '/auth_/callback': typeof AuthCallbackRoute
+  '/availability/$token': typeof AvailabilityTokenRoute
   '/leaderboard/$': typeof LeaderboardSplatRoute
   '/lfg_/$id': typeof LfgIdRoute
   '/match/$matchId': typeof MatchMatchIdRoute
@@ -456,6 +465,7 @@ export interface FileRouteTypes {
     | '/admin/tournament-emails'
     | '/admin/tournaments'
     | '/auth/callback'
+    | '/availability/$token'
     | '/leaderboard/$'
     | '/lfg/$id'
     | '/match/$matchId'
@@ -503,6 +513,7 @@ export interface FileRouteTypes {
     | '/admin/tournament-emails'
     | '/admin/tournaments'
     | '/auth/callback'
+    | '/availability/$token'
     | '/leaderboard/$'
     | '/lfg/$id'
     | '/match/$matchId'
@@ -550,6 +561,7 @@ export interface FileRouteTypes {
     | '/admin/tournament-emails'
     | '/admin/tournaments'
     | '/auth_/callback'
+    | '/availability/$token'
     | '/leaderboard/$'
     | '/lfg_/$id'
     | '/match/$matchId'
@@ -598,6 +610,7 @@ export interface RootRouteChildren {
   AdminTournamentEmailsRoute: typeof AdminTournamentEmailsRoute
   AdminTournamentsRoute: typeof AdminTournamentsRoute
   AuthCallbackRoute: typeof AuthCallbackRoute
+  AvailabilityTokenRoute: typeof AvailabilityTokenRoute
   LeaderboardSplatRoute: typeof LeaderboardSplatRoute
   LfgIdRoute: typeof LfgIdRoute
   MatchMatchIdRoute: typeof MatchMatchIdRoute
@@ -815,6 +828,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthCallbackRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/availability/$token': {
+      id: '/availability/$token'
+      path: '/availability/$token'
+      fullPath: '/availability/$token'
+      preLoaderRoute: typeof AvailabilityTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/leaderboard/': {
       id: '/leaderboard/'
       path: '/leaderboard'
@@ -966,6 +986,7 @@ const rootRouteChildren: RootRouteChildren = {
   AdminTournamentEmailsRoute: AdminTournamentEmailsRoute,
   AdminTournamentsRoute: AdminTournamentsRoute,
   AuthCallbackRoute: AuthCallbackRoute,
+  AvailabilityTokenRoute: AvailabilityTokenRoute,
   LeaderboardSplatRoute: LeaderboardSplatRoute,
   LfgIdRoute: LfgIdRoute,
   MatchMatchIdRoute: MatchMatchIdRoute,

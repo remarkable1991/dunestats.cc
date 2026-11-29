@@ -2,7 +2,9 @@ import { useMemo } from "react";
 import { toast } from "sonner";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Clipboard, Download, Send } from "lucide-react";
+import { Clipboard, Download, Link2, Send } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { createAvailabilityLinks } from "@/lib/availability-link.functions";
 import { botCsv, findTableSlots, slotUnix, type SemiDraft, type SemiTable } from "@/lib/tournament-semifinals";
 
 type Player = { player_name: string; discord_username: string | null; player_availability: string[] | null };
@@ -42,6 +44,26 @@ export function GrandFinalExportPanel({ tournamentNum, title, players, live }: {
     a.click();
     URL.revokeObjectURL(a.href);
   };
+  const makeLinks = useServerFn(createAvailabilityLinks);
+  const links = async () => {
+    const res = await makeLinks({ data: { tournamentNum, players: names } });
+    const url = (t: string) => `${window.location.origin}/availability/${t}`;
+    const tag = (r: { name: string; discordId: string | null }) => (r.discordId ? `<@${r.discordId}>` : discordOf(r.name)?.trim() ? `@${discordOf(r.name)!.trim()}` : `**${r.name}**`);
+    return { res, url, tag };
+  };
+  const copyAllLinks = async () => {
+    try {
+      const { res, url, tag } = await links();
+      await copy([`**Tournament ${tournamentNum} — ${title}: availability check**`, "Please update your availability for this match using your personal link:", ...res.map((r) => `• ${tag(r)} (${r.name}): ${url(r.token)}`)].join("\n"), "Availability links copied");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not create links"); }
+  };
+  const copyOneLink = async (name: string) => {
+    try {
+      const { res, url } = await links();
+      const r = res.find((x) => x.name === name);
+      if (r) await copy(url(r.token), `Link for ${name} copied`);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Could not create link"); }
+  };
   const copy = async (v: string, msg: string) => { await navigator.clipboard.writeText(v); toast.success(msg); };
 
   return (
@@ -67,6 +89,12 @@ export function GrandFinalExportPanel({ tournamentNum, title, players, live }: {
       <div className="flex flex-wrap gap-2">
         <Button size="sm" onClick={download}><Download className="size-4" />Download bot CSV</Button>
         <Button size="sm" variant="outline" onClick={() => copy(text, "Discord text copied")}><Clipboard className="size-4" />Copy Discord text</Button>
+        <Button size="sm" variant="outline" onClick={copyAllLinks}><Link2 className="size-4" />Copy availability links</Button>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {names.map((n) => (
+          <Button key={n} size="sm" variant="ghost" className="h-7 text-xs" onClick={() => copyOneLink(n)}><Link2 className="size-3" />{n}</Button>
+        ))}
       </div>
     </Card>
   );
