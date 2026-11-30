@@ -1634,7 +1634,7 @@ function CurrentTournament({
                                 ))}
                               </SelectContent>
                             </Select>
-                            <Input type="number" value={r.points} onChange={(e) => updateParsed(i, { points: Number(e.target.value) || 0 })} aria-label={`Player ${i + 1} VP`} />
+                            <Input type="number" value={r.points === 0 ? "" : r.points} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => updateParsed(i, { points: Number(e.target.value) || 0 })} aria-label={`Player ${i + 1} VP`} />
                           </li>
                         );
                       })}

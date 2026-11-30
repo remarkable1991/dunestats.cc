@@ -299,7 +299,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
                     ))}
                   </SelectContent>
                 </Select>
-                <Input type="number" value={r.points} onChange={(e) => update(i, { points: Number(e.target.value) || 0 })} aria-label={`Player ${i + 1} VP`} />
+                <Input type="number" value={r.points === 0 ? "" : r.points} placeholder="0" onFocus={(e) => e.target.select()} onChange={(e) => update(i, { points: Number(e.target.value) || 0 })} aria-label={`Player ${i + 1} VP`} />
                 <div className="flex items-center gap-2 min-w-0">
                   {m && <StatusBadge status={m.status} />}
                   <div className="min-w-0 text-sm">
