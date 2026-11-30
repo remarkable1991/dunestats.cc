@@ -24,6 +24,8 @@ import {
   type RecruitEdition,
 } from "@/lib/recruitment";
 import { useSearchState } from "@/lib/url-state";
+import { useRoles } from "@/hooks/use-roles";
+import { toast } from "sonner";
 import { activeRecruitEdition, parseRewardsPath, rewardsHead, rewardsSplat, type RewardsTab } from "@/lib/rewards-path";
 
 export const Route = createFileRoute("/rewards/$")({
@@ -354,6 +356,24 @@ function RecruiterBoard({
   const [names, setNames] = useState<Record<string, string>>({});
   const [lifetimeSp, setLifetimeSp] = useState<Record<string, number>>({});
   const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const { isAdmin } = useRoles();
+
+  const setEligible = async (playerKey: string, eligible: boolean) => {
+    setBusyKey(playerKey);
+    const key = playerKey.trim().toLowerCase();
+    const { error } = eligible
+      ? await supabase.from("recruiter_exclusions").delete().eq("edition_id", edition.id).eq("player_key", key)
+      : await supabase.from("recruiter_exclusions").insert({ edition_id: edition.id, player_key: key });
+    setBusyKey(null);
+    if (error) {
+      toast.error("Could not update eligibility");
+      return;
+    }
+    toast.success(eligible ? "Player is eligible for prizes again" : "Player marked not eligible for prizes");
+    setReload((n) => n + 1);
+  };
 
   useEffect(() => {
     (async () => {
@@ -363,7 +383,7 @@ function RecruiterBoard({
         { data: ratings, error: ratingsError },
         { data: spRows, error: spError },
       ] = await Promise.all([
-        supabase.rpc("get_recruitment_leaderboard_window", { p_start: edition.start, p_end: edition.end }),
+        supabase.rpc("get_recruitment_leaderboard_window", { p_start: edition.start, p_end: edition.end, p_edition_id: edition.id }),
         supabase
           .from("player_ratings")
           .select("player_key, display_name")
@@ -386,9 +406,12 @@ function RecruiterBoard({
       setRows((lb ?? []) as LeaderboardRow[]);
       setLoading(false);
     })();
-  }, [edition.start, edition.end]);
+  }, [edition.start, edition.end, edition.id, reload]);
 
-  const communityPoints = useMemo(() => rows.reduce((t, r) => t + Number(r.total_points), 0), [rows]);
+  const communityPoints = useMemo(
+    () => rows.reduce((t, r) => (r.prize_rank == null ? t : t + Number(r.total_points)), 0),
+    [rows],
+  );
   const prizePlaces = edition.id === "winter-2026" ? winterPrizePlaces(communityPoints) : 3;
 
   const displayRows = useMemo(
@@ -548,19 +571,20 @@ function RecruiterBoard({
                 <th className="px-4 py-3 text-right">Proof Screenshots</th>
                 <th className="px-4 py-3 text-right">Referrals</th>
                 <th className="px-4 py-3 text-right">Jackpots</th>
+                {isAdmin && <th className="px-4 py-3 text-right">Admin</th>}
               </tr>
             </thead>
             <tbody>
               {loading && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
+                  <td colSpan={isAdmin ? 7 : 6} className="px-4 py-10 text-center text-muted-foreground">
                     Loading recruiter leaderboard…
                   </td>
                 </tr>
               )}
               {!loading && displayRows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
+                  <td colSpan={isAdmin ? 7 : 6} className="px-4 py-10 text-center text-muted-foreground">
                     {status === "finished" ? "No recruiters recorded." : "No recruiters on the board yet. Start recruiting!"}
                   </td>
                 </tr>
@@ -595,6 +619,11 @@ function RecruiterBoard({
                             {r.displayName}
                           </span>
                         </Link>
+                        {r.prize_rank == null && (
+                          <Badge variant="outline" className="ml-2 text-[10px] text-muted-foreground" title="Points are shown but don't count for prizes or the community goal">
+                            Not eligible for prizes
+                          </Badge>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right font-display text-sand tabular-nums">
                         {r.total_points.toLocaleString()}
@@ -602,6 +631,18 @@ function RecruiterBoard({
                       <td className="px-4 py-3 text-right tabular-nums">{r.image_upload_count}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{r.referral_signup_count}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{r.referral_jackpot_count}</td>
+                      {isAdmin && (
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            disabled={busyKey === r.player_key}
+                            onClick={() => void setEligible(r.player_key, r.prize_rank == null)}
+                            className="text-xs underline underline-offset-2 text-muted-foreground hover:text-foreground disabled:opacity-50"
+                          >
+                            {r.prize_rank == null ? "Make eligible" : "Mark not eligible"}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

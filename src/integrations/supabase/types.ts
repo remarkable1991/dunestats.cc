@@ -1343,6 +1343,30 @@ export type Database = {
         }
         Relationships: []
       }
+      recruiter_exclusions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          edition_id: string
+          player_key: string
+          reason: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          edition_id: string
+          player_key: string
+          reason?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          edition_id?: string
+          player_key?: string
+          reason?: string | null
+        }
+        Relationships: []
+      }
       sandbox_game_results: {
         Row: {
           created_at: string | null
@@ -2381,7 +2405,7 @@ export type Database = {
         }[]
       }
       get_recruitment_leaderboard_window: {
-        Args: { p_end: string; p_start: string }
+        Args: { p_edition_id?: string; p_end: string; p_start: string }
         Returns: {
           image_upload_count: number
           player_key: string
