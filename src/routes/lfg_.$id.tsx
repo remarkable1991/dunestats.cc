@@ -23,6 +23,8 @@ import { ReportIssueDialog } from "@/components/ReportIssueDialog";
 import { CancelLobbyButton } from "@/components/CancelLobbyButton";
 import { ReopenLobbyButton } from "@/components/ReopenLobbyButton";
 import { LeaveLobbyButton } from "@/components/LeaveLobbyButton";
+import { RemovedNotice } from "@/components/LfgSeatPrompts";
+import { CHAT_LABEL } from "@/lib/lfg-quick-chats";
 import { LobbyStartControls } from "@/components/LobbyStartControls";
 import { canLeaveLobby } from "@/lib/lobby-leave";
 import liveIcon from "@/assets/live-mode.png.asset.json";
@@ -49,16 +51,6 @@ function resolveEventText(text: string, names: Record<string, string>) {
   return text.replace(UUID_RE, (id) => names[id.toLowerCase()] ?? id);
 }
 type LobbyEvent = { id: string; actor_name: string | null; kind: string; detail: string; created_at: string };
-const CHAT_LABEL: Record<string, string> = {
-  room_up: "🎮 Room is up!",
-  password_ask: "🔑 What's the password?",
-  need_5: "⏳ Need 5 mins",
-  lobby_name_ask: "📛 What is the lobby name?",
-  ign_ask: "🙋 What is your in-game name?",
-  ping: "📣 Pinged the LFG role",
-  start_3p_ask: "🎮 Start with three players?",
-  agree_3p: "✅ Agreed to start with three players",
-};
 
 function fmt(ts: string | null | undefined) {
   return ts ? new Date(ts).toLocaleString() : "—";
@@ -315,6 +307,7 @@ function LobbyPage() {
 
   return (
     <Shell>
+      <RemovedNotice lobbyId={row.id} displayId={row.match_id ?? String(row.id)} seated={member} status={row.status} who={userId} />
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">

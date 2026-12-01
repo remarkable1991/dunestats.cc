@@ -7,6 +7,8 @@ import { LobbyPasswordRow } from "@/components/LobbyPasswordRow";
 import { LobbyFormatIcons } from "@/components/LobbyFormatIcons";
 import { CancelLobbyButton } from "@/components/CancelLobbyButton";
 import { LeaveLobbyButton } from "@/components/LeaveLobbyButton";
+import { JoinPromptDialog, RemovedNotice } from "@/components/LfgSeatPrompts";
+import { QUICK_CHATS } from "@/lib/lfg-quick-chats";
 import { canLeaveLobby } from "@/lib/lobby-leave";
 import { PlayedLobbyHistory } from "@/components/PlayedLobbyHistory";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -88,13 +90,6 @@ export const Route = createFileRoute("/lfg")({
 
 export type { LfgRow };
 
-const QUICK_CHATS = [
-  { code: "room_up", emoji: "🎮", label: "Room is up!" },
-  { code: "password_ask", emoji: "🔑", label: "What's the password?" },
-  { code: "need_5", emoji: "⏳", label: "Need 5 mins" },
-  { code: "lobby_name_ask", emoji: "📛", label: "What is the lobby name?" },
-  { code: "ign_ask", emoji: "🙋", label: "What is your in-game name?" },
-] as const;
 
 const PING_COOLDOWN_MS = 45 * 60 * 1000;
 
@@ -493,6 +488,7 @@ function LfgCard({
   const [addOpen, setAddOpen] = useState(false);
   const [addName, setAddName] = useState("");
   const [addBusy, setAddBusy] = useState(false);
+  const [joinPromptOpen, setJoinPromptOpen] = useState(false);
   const live = isLive(row);
   const seats = seatsOf(row, discordNames, discordKeys, discordHandles, discordVerified);
   const titles = usePlayerTitles();
@@ -526,6 +522,7 @@ function LfgCard({
       return;
     }
     toast.success(fn === "lfg_join_seat" ? "Seat taken" : "Game started");
+    if (fn === "lfg_join_seat") setJoinPromptOpen(true);
     onChanged();
   };
 
@@ -579,6 +576,8 @@ function LfgCard({
 
   return (
     <Card className="bg-card/70 border-border/60 shadow-arena p-4 space-y-4">
+      <JoinPromptDialog open={joinPromptOpen} onOpenChange={setJoinPromptOpen} lobbyId={row.id} displayId={displayId} password={row.lobby_password || null} senderName={myIgn ?? "Web player"} />
+      <RemovedNotice lobbyId={row.id} displayId={displayId} seated={seated} status={row.status} who={userId} />
       <div className="flex items-start justify-between gap-3">
         <div className="flex items-center gap-2 min-w-0">
           <img src={live ? liveIcon.url : asyncIcon.url} alt={live ? "Live" : "Async"} className="size-6 shrink-0" />

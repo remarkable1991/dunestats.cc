@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { leaveLobby } from "@/lib/lobby-leave.functions";
+import { markSelfLeft } from "@/lib/lfg-quick-chats";
 
 export function LeaveLobbyButton({ id, onLeft }: { id: number; onLeft: () => void }) {
   const leave = useServerFn(leaveLobby);
@@ -12,6 +13,7 @@ export function LeaveLobbyButton({ id, onLeft }: { id: number; onLeft: () => voi
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
+    markSelfLeft(id);
     try {
       await leave({ data: { id } });
       toast.success("You left the lobby");
