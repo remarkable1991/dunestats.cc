@@ -2215,6 +2215,22 @@ export type Database = {
         }
         Relationships: []
       }
+      user_presence: {
+        Row: {
+          last_seen_at: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          last_seen_at?: string
+          user_id: string
+        }
+        Update: {
+          last_seen_at?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
       user_roles: {
         Row: {
           created_at: string
@@ -2733,6 +2749,7 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: undefined
       }
+      touch_presence: { Args: Record<PropertyKey, never>; Returns: undefined }
       tournament_player_availability: {
         Args: { p_player_name: string; p_tournament_num: number }
         Returns: Json
