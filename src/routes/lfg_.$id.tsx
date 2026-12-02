@@ -1,3 +1,5 @@
+import { useLastSeen } from "@/hooks/use-presence";
+import { PresenceDot } from "@/components/PresenceDot";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { applyLeagueElo } from "@/lib/league-lobby-detect";
 import { LobbyResultUpload } from "@/components/LobbyResultUpload";
@@ -479,6 +481,7 @@ function LobbyPage() {
 }
 
 function SeatCard({ seat, color, elo, isAdmin, onMapped, onRemove, lobbyId, candidates }: { seat: Seat; color?: string; elo: number | null; isAdmin: boolean; onMapped: () => void; onRemove?: () => void; lobbyId: number; candidates: string[] }) {
+  const lastSeen = useLastSeen([seat.web ? seat.webUserId : null]);
   const [open, setOpen] = useState(false);
   const [subOpen, setSubOpen] = useState(false);
   const [subName, setSubName] = useState("");
@@ -529,6 +532,7 @@ function SeatCard({ seat, color, elo, isAdmin, onMapped, onRemove, lobbyId, cand
             <span className="truncate italic text-muted-foreground">{seat.name}</span>
           )}
           {seat.host && <span className="rounded-full border border-border/60 px-1.5 text-[10px] uppercase text-muted-foreground">Host</span>}
+          {seat.web && seat.webUserId && <PresenceDot lastSeen={lastSeen[seat.webUserId]} withLabel />}
         </div>
         <div className="flex items-center gap-1">
           {elo !== null && <span className="text-xs tabular-nums text-primary">{Math.round(elo)} Elo</span>}

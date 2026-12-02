@@ -44,4 +44,5 @@
 - Tournament activity uses a shared user-keyed query and pure classification helper; `tournament_matches` seats are authoritative (they follow substitutions) over schedule rosters, only claimed names/Discord mappings identify participants, completed tables disappear, and own reviews take precedence.
 - Per-player availability links (/availability/$token) use HMAC tokens signed server-side from the service secret and minted only by admins; the token locks tournament and player, bypasses registration open/closed, and only replaces availability in registrations and seats.
 - Recruiter prize eligibility is per edition in `recruiter_exclusions` (main-admin writes via RLS); excluded players stay listed with no prize rank and their points never count toward community stretch goals.
-- LFG quick chats and removal detection: `src/lib/lfg-quick-chats.ts`; self-leave is marked locally so only removals notify.
+- LFG quick chats/removal detection: `src/lib/lfg-quick-chats.ts`; self-leave marked locally.
+- Presence: throttled own-row `touch_presence` heartbeat; thresholds in pure `src/lib/presence.ts`; shown only for claimed profiles and web seats.

@@ -1,3 +1,5 @@
+import { useLastSeen } from "@/hooks/use-presence";
+import { PresenceDot } from "@/components/PresenceDot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { usePlayerTitles, colorForKey } from "@/lib/player-title";
 import { type LfgRow, SELECT_COLS, UNKNOWN_NAME, leagueKey, seatsOf, isHost, isMember } from "@/lib/lfg-seats";
@@ -492,6 +494,7 @@ function LfgCard({
   const live = isLive(row);
   const seats = seatsOf(row, discordNames, discordKeys, discordHandles, discordVerified);
   const titles = usePlayerTitles();
+  const lastSeen = useLastSeen(seats.map((x) => (x.web ? x.webUserId : null)));
   const open = Math.max(0, 4 - seats.length);
   const countdown = useCountdown(row.auto_start_at);
   const seated = isMember(row, seats, { userId, discordId: myDiscordId, ign: myIgn });
@@ -626,6 +629,7 @@ function LfgCard({
             >
               {seat ? (
                  <span className="flex min-w-0 items-center gap-2 truncate">
+                  {seat.web && (seat.webUserId ? <PresenceDot lastSeen={lastSeen[seat.webUserId]} /> : null)}
                   {seat.web && <Globe className="size-3.5 text-teal" />}
                   {seat.playerKey && seat.name !== UNKNOWN_NAME ? (
                     <Link

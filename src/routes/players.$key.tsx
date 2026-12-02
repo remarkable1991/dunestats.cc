@@ -1,3 +1,5 @@
+import { useLastSeen } from "@/hooks/use-presence";
+import { PresenceDot } from "@/components/PresenceDot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
@@ -474,6 +476,8 @@ function ProfilePage() {
 
   const displayName = ratings[0]?.display_name ?? playerKey;
   const claimed = ratings.some((r) => r.claimed_by);
+  const claimedUserId = ratings.find((r) => r.claimed_by)?.claimed_by ?? null;
+  const lastSeen = useLastSeen([claimedUserId]);
 
   const [version, setVersion] = useState<GameVersion>("overall");
   const [fImmortality, setFImmortality] = useState<TriState>("any");
@@ -604,6 +608,7 @@ function ProfilePage() {
             {champion && <Trophy className="size-6 text-sand" aria-label="Hall of Fame Champion" />}
             {displayName}
           </h1>
+          {claimedUserId && <PresenceDot lastSeen={lastSeen[claimedUserId]} withLabel />}
           {claimed ? (
             <span className="inline-flex items-center gap-1 text-xs text-teal border border-teal/40 rounded px-2 py-0.5">
               <BadgeCheck className="size-3" /> Claimed
