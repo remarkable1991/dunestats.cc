@@ -1,0 +1,104 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { SELECT_COLS, isMember, leagueKey, seatsOf, type LfgRow } from "@/lib/lfg-seats";
+import { isOverdueLeague, type OverdueReport } from "@/lib/lfg-overdue";
+
+const MAX_BYTES = 8 * 1024 * 1024;
+
+/**
+ * A seated player (overdue League games only) or an LFG admin (any started League game, on behalf of a seat)
+ * reports "not played" (auto-cancels with the SP plan) or attaches a Game History screenshot.
+ */
+export const reportOverdueLeague = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({
+    lobbyId: z.number().int().positive(),
+    action: z.enum(["not_played", "history"]),
+    playerName: z.string().trim().min(1).max(80).optional(),
+    imageBase64: z.string().max(Math.ceil(MAX_BYTES * 1.4)).optional(),
+    contentType: z.enum(["image/png", "image/jpeg", "image/webp"]).optional(),
+  }).refine((d) => d.action !== "history" || (d.imageBase64 && d.contentType), "Attach a screenshot"))
+  .handler(async ({ data, context }) => {
+    const { userId } = context as { userId: string };
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const [{ data: lobby }, { data: roles }, { data: maps }, { data: ratings }, { data: profile }] = await Promise.all([
+      db.from("active_async_matches").select(SELECT_COLS).eq("id", data.lobbyId).maybeSingle(),
+      db.from("user_roles").select("role").eq("user_id", userId),
+      db.from("player_discord_map").select("player_key,discord_user_id").eq("claimed_by", userId),
+      db.from("player_ratings").select("player_key").eq("claimed_by", userId),
+      db.from("profiles").select("username").eq("id", userId).maybeSingle(),
+    ]);
+    if (!lobby) throw new Error("Lobby not found.");
+    const row = lobby as LfgRow & { started_at: string | null };
+    const staff = ((roles ?? []) as { role: string }[]).some((r) => r.role === "admin" || r.role === "lfg_admin");
+    if (!row.is_league || row.status !== "started" || row.linked_game_id) throw new Error("This game no longer needs a report.");
+    const seats = seatsOf(row, {});
+    const discordIds: string[] = (maps ?? []).map((m: any) => m.discord_user_id).filter(Boolean);
+    const igns: string[] = [...new Set<string>([...(maps ?? []), ...(ratings ?? [])].map((m: any) => m.player_key).filter(Boolean))];
+    const member = (discordIds.length ? discordIds : [null]).some((discordId) =>
+      (igns.length ? igns : [null]).some((ign) => isMember(row, seats, { userId, discordId, ign })));
+    const myName = igns[0] ?? profile?.username ?? "Player";
+
+    let playerName: string;
+    let onBehalf = false;
+    if (staff && data.playerName && leagueKey(data.playerName) !== leagueKey(myName)) {
+      const seat = seats.find((s) => leagueKey(s.name) === leagueKey(data.playerName!) || (s.playerKey && leagueKey(s.playerKey) === leagueKey(data.playerName!)));
+      if (!seat) throw new Error("That player is not seated in this lobby.");
+      playerName = seat.name;
+      onBehalf = true;
+    } else {
+      if (!member) throw new Error("Only seated players can report this game.");
+      if (!isOverdueLeague(row)) throw new Error("You can report this once the game is 3 hours old.");
+      const mine = seats.find((s) => s.webUserId === userId || (s.discordId && discordIds.includes(s.discordId)) || igns.some((i) => leagueKey(i) === leagueKey(s.playerKey ?? s.name)));
+      playerName = mine?.name ?? myName;
+    }
+
+    let imagePath: string | null = null;
+    if (data.action === "history") {
+      const bytes = Buffer.from(data.imageBase64!, "base64");
+      if (bytes.length > MAX_BYTES) throw new Error("Screenshot is too large (max 8 MB).");
+      const ext = data.contentType === "image/png" ? "png" : data.contentType === "image/webp" ? "webp" : "jpg";
+      imagePath = `overdue/${row.id}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await db.storage.from("match-screenshots").upload(imagePath, bytes, { contentType: data.contentType });
+      if (error) throw new Error("Could not save the screenshot. Please try again.");
+    }
+
+    const actorName = igns[0] ?? profile?.username ?? null;
+    const { error: insErr } = await db.from("lfg_overdue_reports").insert({
+      lobby_id: row.id, player_name: playerName, action: data.action, image_path: imagePath,
+      submitted_by: userId, submitted_by_name: actorName, on_behalf: onBehalf,
+    });
+    if (insErr) throw new Error("Could not save your answer. Please try again.");
+    const what = data.action === "not_played" ? "reported the game was not played (lobby cancelled)" : "uploaded a Game History screenshot";
+    await db.from("lfg_lobby_events").insert({
+      lobby_id: row.id, actor_name: onBehalf ? `${actorName ?? "Admin"} (admin, via Discord)` : null, kind: "overdue_report",
+      detail: `${playerName} ${what}`,
+    });
+
+    if (data.action === "not_played") {
+      const { error } = await db.rpc("lfg_cancel_sp_plan", { p_lobby_id: row.id, p_mode: "cancel", p_actor: userId });
+      if (error) throw new Error("Your answer was saved, but the lobby could not be cancelled. An admin will check it.");
+    }
+    return { ok: true };
+  });
+
+/** Public: the answers given for a lobby, with short-lived screenshot links. */
+export const listOverdueReports = createServerFn({ method: "GET" })
+  .inputValidator(z.object({ lobbyId: z.number().int().positive() }))
+  .handler(async ({ data }): Promise<OverdueReport[]> => {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const db = supabaseAdmin as any;
+    const { data: rows } = await db.from("lfg_overdue_reports")
+      .select("id,lobby_id,player_name,action,image_path,submitted_by_name,on_behalf,created_at")
+      .eq("lobby_id", data.lobbyId).order("created_at", { ascending: true });
+    return Promise.all(((rows ?? []) as any[]).map(async (r) => {
+      let image_url: string | null = null;
+      if (r.image_path) {
+        const { data: s } = await db.storage.from("match-screenshots").createSignedUrl(r.image_path, 3600);
+        image_url = s?.signedUrl ?? null;
+      }
+      return { id: r.id, lobby_id: r.lobby_id, player_name: r.player_name, action: r.action, submitted_by_name: r.submitted_by_name, on_behalf: r.on_behalf, created_at: r.created_at, image_url };
+    }));
+  });

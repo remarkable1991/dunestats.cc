@@ -25,6 +25,8 @@ import { ReportIssueDialog } from "@/components/ReportIssueDialog";
 import { CancelLobbyButton } from "@/components/CancelLobbyButton";
 import { ReopenLobbyButton } from "@/components/ReopenLobbyButton";
 import { LeaveLobbyButton } from "@/components/LeaveLobbyButton";
+import { OverdueReportForm, OverdueReportsList } from "@/components/OverdueLeague";
+import { isOverdueLeague } from "@/lib/lfg-overdue";
 import { RemovedNotice } from "@/components/LfgSeatPrompts";
 import { CHAT_LABEL } from "@/lib/lfg-quick-chats";
 import { LobbyStartControls } from "@/components/LobbyStartControls";
@@ -310,6 +312,23 @@ function LobbyPage() {
   return (
     <Shell>
       <RemovedNotice lobbyId={row.id} displayId={row.match_id ?? String(row.id)} seated={member} status={row.status} who={userId} />
+      {row.is_league && (
+        <div className="mb-4 space-y-3">
+          <OverdueReportsList lobbyId={row.id} />
+          {row.status === "started" && !row.linked_game_id && member && isOverdueLeague(row) && (
+            <section aria-label="Was this game played?" className="rounded-lg border border-amber-500/40 p-3 space-y-2">
+              <h3 className="font-medium">This game started over 3 hours ago without a result. Was it played?</h3>
+              <OverdueReportForm lobbyId={row.id} />
+            </section>
+          )}
+          {row.status === "started" && !row.linked_game_id && isAdmin && (
+            <section aria-label="Admin: record a player's answer" className="rounded-lg border border-border p-3 space-y-2">
+              <h3 className="font-medium">Admin: record a player's answer (for example from Discord)</h3>
+              <OverdueReportForm lobbyId={row.id} seatNames={seats.map((s) => s.name)} onDone={() => void load()} />
+            </section>
+          )}
+        </div>
+      )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-3">

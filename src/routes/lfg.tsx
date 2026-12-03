@@ -9,6 +9,7 @@ import { LobbyPasswordRow } from "@/components/LobbyPasswordRow";
 import { LobbyFormatIcons } from "@/components/LobbyFormatIcons";
 import { CancelLobbyButton } from "@/components/CancelLobbyButton";
 import { LeaveLobbyButton } from "@/components/LeaveLobbyButton";
+import { isOverdueLeague } from "@/lib/lfg-overdue";
 import { JoinPromptDialog, RemovedNotice } from "@/components/LfgSeatPrompts";
 import { QUICK_CHATS } from "@/lib/lfg-quick-chats";
 import { canLeaveLobby } from "@/lib/lobby-leave";
@@ -594,6 +595,9 @@ function LfgCard({
           </div>
         </div>
         <div className="flex flex-wrap justify-end gap-1">
+          {isOverdueLeague(row) && (
+            <span className="inline-flex items-center rounded-full border border-amber-500/50 bg-amber-500/15 px-2 py-0.5 text-xs font-medium text-amber-500">Overdue · Pending report</span>
+          )}
           {row.is_league && (
             <span className="inline-flex items-center gap-1 rounded-full border border-primary/50 bg-primary/15 px-2 py-0.5 text-xs font-medium text-primary">
               <Trophy className="size-3" /> League{leagueDisplay?.season != null ? ` · S${leagueDisplay.season}` : ""}

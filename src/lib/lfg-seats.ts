@@ -28,10 +28,11 @@ export type LfgRow = {
   expected_player_keys: string[] | null;
   league_status?: string | null;
   linked_game_id?: string | null;
+  started_at?: string | null;
 };
 
 export const SELECT_COLS =
-  "id,match_id,message_id,channel_id,guild_id,host_id,status,message_text,lobby_password,board_type,expansions,modules,created_at,last_prompted_at,expires_at,auto_start_at,mode,player_ids,guest_players,web_host_id,web_player_ids,web_player_names,is_league,season_id,season_num,discord_usernames,expected_player_keys,league_status,linked_game_id";
+  "id,match_id,message_id,channel_id,guild_id,host_id,status,message_text,lobby_password,board_type,expansions,modules,created_at,last_prompted_at,expires_at,auto_start_at,mode,player_ids,guest_players,web_host_id,web_player_ids,web_player_names,is_league,season_id,season_num,discord_usernames,expected_player_keys,league_status,linked_game_id,started_at";
 
 export type Seat = {
   name: string;

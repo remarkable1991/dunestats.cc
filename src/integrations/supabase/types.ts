@@ -710,6 +710,51 @@ export type Database = {
           },
         ]
       }
+      lfg_overdue_reports: {
+        Row: {
+          action: string
+          created_at: string
+          id: string
+          image_path: string | null
+          lobby_id: number
+          on_behalf: boolean
+          player_name: string
+          submitted_by: string | null
+          submitted_by_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          action: string
+          created_at?: string
+          id?: string
+          image_path?: string | null
+          lobby_id: number
+          on_behalf?: boolean
+          player_name: string
+          submitted_by?: string | null
+          submitted_by_name?: string | null
+        }
+        Update: {
+          action?: string
+          created_at?: string
+          id?: string
+          image_path?: string | null
+          lobby_id?: number
+          on_behalf?: boolean
+          player_name?: string
+          submitted_by?: string | null
+          submitted_by_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lfg_overdue_reports_lobby_id_fkey"
+            columns: ["lobby_id"]
+            isOneToOne: false
+            referencedRelation: "active_async_matches"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lfg_result_reviews: {
         Row: {
           created_at: string

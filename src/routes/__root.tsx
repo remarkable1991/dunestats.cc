@@ -15,6 +15,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { LfgAlertListener } from "@/components/LfgAlertListener";
 import { FloatingBubbles } from "@/components/FloatingBubbles";
 import { useSpDailyCheckin } from "@/hooks/use-sp-daily-checkin";
+import { OverdueLeaguePrompt } from "@/components/OverdueLeague";
 import { usePresenceHeartbeat } from "@/hooks/use-presence";
 import { useSpReferralRedeem } from "@/hooks/use-sp-referral";
 import { Footer } from "@/components/Footer";
@@ -176,6 +177,7 @@ function RootComponent() {
       <Footer />
       <FloatingBubbles />
       <LfgAlertListener />
+      <OverdueLeaguePrompt />
       <Toaster />
     </QueryClientProvider>
   );
