@@ -577,6 +577,104 @@ export type Database = {
         }
         Relationships: []
       }
+      league_void_proposals: {
+        Row: {
+          created_at: string
+          game_id: string
+          id: string
+          lobby_id: number
+          proposed_by_name: string
+          reason: string
+          report_id: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          game_id: string
+          id?: string
+          lobby_id: number
+          proposed_by_name: string
+          reason: string
+          report_id: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          game_id?: string
+          id?: string
+          lobby_id?: number
+          proposed_by_name?: string
+          reason?: string
+          report_id?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "league_void_proposals_game_id_fkey"
+            columns: ["game_id"]
+            isOneToOne: true
+            referencedRelation: "games"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "league_void_proposals_lobby_id_fkey"
+            columns: ["lobby_id"]
+            isOneToOne: true
+            referencedRelation: "active_async_matches"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "league_void_proposals_report_id_fkey"
+            columns: ["report_id"]
+            isOneToOne: true
+            referencedRelation: "match_reports"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      league_void_votes: {
+        Row: {
+          created_at: string
+          id: string
+          player_key: string
+          player_name: string
+          proposal_id: string
+          updated_at: string
+          user_id: string
+          vote: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          player_key: string
+          player_name: string
+          proposal_id: string
+          updated_at?: string
+          user_id: string
+          vote: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          player_key?: string
+          player_name?: string
+          proposal_id?: string
+          updated_at?: string
+          user_id?: string
+          vote?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "league_void_votes_proposal_id_fkey"
+            columns: ["proposal_id"]
+            isOneToOne: false
+            referencedRelation: "league_void_proposals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       lfg_alert_deliveries: {
         Row: {
           body: string
@@ -2395,6 +2493,10 @@ export type Database = {
         }
         Returns: Json
       }
+      cast_league_void_vote: {
+        Args: { p_proposal_id: string; p_vote: string }
+        Returns: Json
+      }
       claim_email_outbox_batch: {
         Args: { p_limit?: number }
         Returns: {
@@ -2535,6 +2637,14 @@ export type Database = {
       is_match_staff: { Args: { _uid: string }; Returns: boolean }
       is_tournament_host: { Args: { _uid: string }; Returns: boolean }
       is_tournament_moderator: { Args: { _uid: string }; Returns: boolean }
+      league_void_actor: {
+        Args: { p_lobby_id: number }
+        Returns: {
+          discord_id: string
+          player_key: string
+          player_name: string
+        }[]
+      }
       lfg_add_guest: { Args: { p_id: number; p_name: string }; Returns: Json }
       lfg_admin_map_discord: {
         Args: {
@@ -2700,6 +2810,10 @@ export type Database = {
       }
       promote_to_semifinals_n: {
         Args: { p_tables: Json; p_tournament_num: number }
+        Returns: Json
+      }
+      propose_league_void: {
+        Args: { p_game_id: string; p_lobby_id: number; p_reason: string }
         Returns: Json
       }
       recalculate_league_rank_history: {
