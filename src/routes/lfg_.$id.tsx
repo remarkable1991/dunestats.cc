@@ -22,6 +22,7 @@ import { LobbyPasswordRow } from "@/components/LobbyPasswordRow";
 import { LobbyFormatIcons } from "@/components/LobbyFormatIcons";
 import { LeagueFormatImage } from "@/components/LeagueFormatImage";
 import { ReportIssueDialog } from "@/components/ReportIssueDialog";
+import { LeagueVoidPanel } from "@/components/LeagueVoid";
 import { CancelLobbyButton } from "@/components/CancelLobbyButton";
 import { ReopenLobbyButton } from "@/components/ReopenLobbyButton";
 import { LeaveLobbyButton } from "@/components/LeaveLobbyButton";
@@ -315,6 +316,7 @@ function LobbyPage() {
       {row.is_league && (
         <div className="mb-4 space-y-3">
           <OverdueReportsList lobbyId={row.id} />
+          {row.linked_game_id && <LeagueVoidPanel lobbyId={row.id} roster={seats.map((s) => s.name)} canVote={member} />}
           {row.status === "started" && !row.linked_game_id && member && isOverdueLeague(row) && (
             <section aria-label="Was this game played?" className="rounded-lg border border-amber-500/40 p-3 space-y-2">
               <h3 className="font-medium">This game started over 3 hours ago without a result. Was it played?</h3>
@@ -350,7 +352,7 @@ function LobbyPage() {
             </span>
           )}
           <span className="inline-flex items-center rounded-full border border-border/60 px-2.5 py-1 text-xs capitalize">{row.status}</span>
-          <ReportIssueDialog key={linkedCode ?? "none"} lobbyId={row.id} matchId={linkedCode} />
+          <ReportIssueDialog key={linkedCode ?? "none"} lobbyId={row.id} matchId={linkedCode} voidTarget={row.is_league && row.linked_game_id ? { lobbyId: row.id, gameId: row.linked_game_id } : null} />
           {canManage && <CancelLobbyButton id={row.id} status={row.status} linked={!!row.linked_game_id} onCancelled={() => void load()} />}
           {isAdmin && closed && <ReopenLobbyButton id={row.id} onReopened={() => void load()} />}
           {canLeaveLobby(row, userId, myDiscordId) && <LeaveLobbyButton id={row.id} onLeft={() => void load()} />}

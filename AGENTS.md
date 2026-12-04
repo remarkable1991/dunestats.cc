@@ -41,8 +41,9 @@
 - Stats format shortcuts derive settings from public League presets and apply one atomic URL update; selection is inferred from those settings so manual edits cannot leave a stale shortcut, and League membership remains independent.
 - Season-end events reuse tournament registration with season metadata and a season-based public URL; an ownership-aware database trigger enforces seasonal game eligibility on every write, while a shared cached public query supplies verified prize totals without exposing donor records.
 - Global function authentication uses attachBrowserAuth, which reads sessions only in the browser; public server-side loaders must not touch localStorage.
-- Tournament activity uses a shared user-keyed query and pure classification helper; `tournament_matches` seats are authoritative (they follow substitutions) over schedule rosters, only claimed names/Discord mappings identify participants, completed tables disappear, and own reviews take precedence.
+- Tournament activity: shared user-keyed query + pure classifier; `tournament_matches` seats are authoritative over schedule rosters.
 - Per-player availability links (/availability/$token) use HMAC tokens signed server-side from the service secret and minted only by admins; the token locks tournament and player, bypasses registration open/closed, and only replaces availability in registrations and seats.
-- Recruiter prize eligibility is per edition in `recruiter_exclusions` (main-admin writes via RLS); excluded players stay listed with no prize rank and their points never count toward community stretch goals.
-- Presence: throttled own-row `touch_presence` heartbeat; thresholds in pure `src/lib/presence.ts`; shown only for claimed profiles and web seats.
-- Overdue League reports: League-only after 3h; server verifies seat or LFG admin; "not played" cancels via `lfg_cancel_sp_plan` for identical SP reverts.
+- Recruiter prize eligibility lives per edition in `recruiter_exclusions`; excluded players keep listing but no prize rank or goal points.
+- Presence: own-row `touch_presence` heartbeat; thresholds in `src/lib/presence.ts`.
+- Overdue League reports: server verifies seat/LFG admin; "not played" uses `lfg_cancel_sp_plan`.
+- League void votes: service-only `*_for(p_uid)` RPCs derive the seat; advisory only.

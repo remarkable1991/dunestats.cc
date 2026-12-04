@@ -2493,8 +2493,8 @@ export type Database = {
         }
         Returns: Json
       }
-      cast_league_void_vote: {
-        Args: { p_proposal_id: string; p_vote: string }
+      cast_league_void_vote_for: {
+        Args: { p_proposal_id: string; p_uid: string; p_vote: string }
         Returns: Json
       }
       claim_email_outbox_batch: {
@@ -2637,8 +2637,8 @@ export type Database = {
       is_match_staff: { Args: { _uid: string }; Returns: boolean }
       is_tournament_host: { Args: { _uid: string }; Returns: boolean }
       is_tournament_moderator: { Args: { _uid: string }; Returns: boolean }
-      league_void_actor: {
-        Args: { p_lobby_id: number }
+      league_void_actor_for: {
+        Args: { p_lobby_id: number; p_uid: string }
         Returns: {
           discord_id: string
           player_key: string
@@ -2812,8 +2812,13 @@ export type Database = {
         Args: { p_tables: Json; p_tournament_num: number }
         Returns: Json
       }
-      propose_league_void: {
-        Args: { p_game_id: string; p_lobby_id: number; p_reason: string }
+      propose_league_void_for: {
+        Args: {
+          p_game_id: string
+          p_lobby_id: number
+          p_reason: string
+          p_uid: string
+        }
         Returns: Json
       }
       recalculate_league_rank_history: {

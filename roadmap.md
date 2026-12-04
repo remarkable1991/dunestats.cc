@@ -19,7 +19,7 @@
 
 # League result void proposals
 
-- [ ] Ask linked-League reporters whether they want to void the result and prefill the reason.
-- [ ] Record the reporter's agreement and let seated players agree or disagree without changing ratings.
-- [ ] Show every player's vote on match and lobby pages and remind seated players to vote.
-- [ ] Add focused rule tests and verify the report, vote, and reminder flows.
+- [x] Ask linked-League reporters whether they want to void the result and prefill the reason.
+- [x] Record the reporter's agreement and let seated players agree or disagree without changing ratings.
+- [x] Show every player's vote on match and lobby pages and remind seated players to vote.
+- [x] Add focused rule tests and verify the report, vote, and reminder flows.

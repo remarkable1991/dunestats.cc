@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Info } from "lucide-react";
 import { CANONICAL_LEADERS } from "@/lib/leader-translate";
 import { ReportIssueDialog } from "@/components/ReportIssueDialog";
+import { LeagueVoidPanel } from "@/components/LeagueVoid";
 import { LeagueRankMovement } from "@/components/LeagueRankMovement";
 import type { LeagueRankSnapshot } from "@/lib/league-rank-history";
 import {
@@ -629,7 +630,7 @@ function MatchDetailsPage() {
               ⚑ Needs review
             </span>
           )}
-          <ReportIssueDialog matchId={game.public_match_id ?? game.id} onReported={() => setReloadKey((k) => k + 1)} />
+          <ReportIssueDialog key={linkedLobby?.id ?? "none"} matchId={game.public_match_id ?? game.id} voidTarget={linkedLobby?.is_league && game.is_league ? { lobbyId: linkedLobby.id, gameId: game.id } : null} onReported={() => setReloadKey((k) => k + 1)} />
           {game.ai_scan_status === "Issue detected" && (
             <span
               title={game.ai_scan_summary ?? "Scan review needed"}
@@ -661,6 +662,7 @@ function MatchDetailsPage() {
           ) : null}
         </div>
 
+        {linkedLobby?.is_league && game.is_league && <LeagueVoidPanel lobbyId={linkedLobby.id} roster={game.game_results.map((r) => r.player_name)} canVote />}
         <MatchVideo gameId={game.id} url={game.youtube_url ?? null} canEdit={isContentCreator} onSaved={() => setReloadKey((k) => k + 1)} />
         {youtubeId(game.youtube_url) && <SpoilerToggle hidden={!revealed} onToggle={() => setRevealed((v) => !v)} />}
 
