@@ -23,3 +23,12 @@
 - [x] Record the reporter's agreement and let seated players agree or disagree without changing ratings.
 - [x] Show every player's vote on match and lobby pages and remind seated players to vote.
 - [x] Add focused rule tests and verify the report, vote, and reminder flows.
+
+# Stronger duplicate-match handling
+
+- [x] Replace the global upload scan with player-keyed, normalized 4/4 and strong 3/4 duplicate detection.
+- [x] Make pre-upload warnings prominent, with “Nevermind, go to that match” as the primary action and explicit submit-anyway confirmation.
+- [x] Check again after saving to catch simultaneous uploads and offer navigation or safe duplicate deletion.
+- [x] Add a shareable Potential duplicates filter and comparison badges to /matches.
+- [x] Pass 220 tests, typecheck, verify the live filter and real-data lookup, and visually check both warning dialogs.
+- [ ] Verify a real signed-in submit/delete — blocked because this user-managed Supabase project cannot supply a browser test session.

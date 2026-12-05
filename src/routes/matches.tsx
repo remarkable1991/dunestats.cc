@@ -1,5 +1,7 @@
 import { useShowAllRatingTracks } from "@/hooks/use-rating-tracks";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { formatDistanceToNowStrict } from "date-fns";
+import { DUPLICATE_SEARCH_DAYS, findDuplicatePairs, type DuplicateMatch } from "@/lib/duplicate-match";
 import { SupabaseImage } from "@/components/SupabaseImage";
 import { useEffect, useState } from "react";
 import { Navbar } from "@/components/Navbar";
@@ -10,7 +12,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { deleteGame } from "@/lib/games.functions";
 import { resolveUploaderNames } from "@/lib/uploader-names";
 import { toast } from "sonner";
-import { Youtube, ListOrdered, Search, Trash2, Loader2, Shield, ChevronLeft, ChevronRight } from "lucide-react";
+import { Youtube, ListOrdered, Search, Trash2, Loader2, Shield, ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { ScreenshotButton } from "@/components/ScreenshotButton";
 import { EloDeltaLine, TournamentTag } from "@/components/EloDelta";
 import { usePlayerTitles, colorForKey } from "@/lib/player-title";
@@ -21,7 +23,18 @@ import type { LeagueRankSnapshot } from "@/lib/league-rank-history";
 
 
 export const Route = createFileRoute("/matches")({
-  head: () => ({ meta: [{ title: "Matches · Strategy Arena" }] }),
+  validateSearch: (search: Record<string, unknown>): { duplicates?: boolean } =>
+    search.duplicates === true || search.duplicates === "true" ? { duplicates: true } : {},
+  head: () => ({
+    meta: [
+      { title: "Dune: Imperium match history · DuneStats" },
+      { name: "description", content: "Browse Dune: Imperium scorecards, filter League and tournament games, and review potential duplicate uploads." },
+      { property: "og:title", content: "Dune: Imperium match history · DuneStats" },
+      { property: "og:description", content: "Explore recorded scorecards and check potential duplicate uploads." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: MatchesPage,
 });
 
@@ -102,6 +115,9 @@ function scanLabel(status: string | null): string {
 }
 
 function MatchesPage() {
+  const navigate = useNavigate();
+  const { duplicates: duplicatesOnly } = Route.useSearch();
+  const [duplicateMatches, setDuplicateMatches] = useState<Map<string, DuplicateMatch>>(new Map());
   const [userId, setUserId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [leagueDeltas, setLeagueDeltas] = useState<Record<string, LeagueRankSnapshot & { elo_delta: number }>>({});
@@ -146,7 +162,7 @@ function MatchesPage() {
 
   useEffect(() => {
     setPage(0);
-  }, [version, debouncedQ, onlyMine, scanStatuses, pageSize, videoOnly, mode, kind]);
+  }, [version, debouncedQ, onlyMine, scanStatuses, pageSize, videoOnly, mode, kind, duplicatesOnly]);
 
   const load = async () => {
     setLoading(true);
@@ -172,11 +188,31 @@ function MatchesPage() {
     if (kind === "tournament") query = query.not("tournament_num", "is", null);
     if (kind === "league") query = query.eq("is_league", true);
     if (needle) query = query.or(`player_name.ilike.%${needle}%,leader_name.ilike.%${needle}%`, { referencedTable: "hit" });
-    query = query.range(page * pageSize, page * pageSize + pageSize - 1);
-    const { data, count } = await query;
-    const rows = ((data ?? []) as unknown as GameRow[]);
+    let rows: GameRow[] = [];
+    let totalCount = 0;
+    if (duplicatesOnly) {
+      const cutoff = new Date(Date.now() - DUPLICATE_SEARCH_DAYS * 24 * 60 * 60 * 1000).toISOString();
+      query = query.gte("created_at", cutoff);
+      const recent: GameRow[] = [];
+      for (let from = 0; from < 5000; from += 500) {
+        const { data, error } = await query.range(from, from + 499);
+        if (error) break;
+        recent.push(...((data ?? []) as unknown as GameRow[]));
+        if (!data || data.length < 500) break;
+      }
+      const pairs = findDuplicatePairs(recent);
+      setDuplicateMatches(pairs);
+      const duplicateRows = recent.filter((game) => pairs.has(game.id));
+      totalCount = duplicateRows.length;
+      rows = duplicateRows.slice(page * pageSize, page * pageSize + pageSize);
+    } else {
+      const { data, count } = await query.range(page * pageSize, page * pageSize + pageSize - 1);
+      rows = (data ?? []) as unknown as GameRow[];
+      totalCount = count ?? 0;
+      setDuplicateMatches(new Map());
+    }
     setGames(rows);
-    setTotal(count ?? 0);
+    setTotal(totalCount);
     const ids = Array.from(
       new Set(rows.map((g) => g.created_by).filter((v): v is string => !!v)),
     );
@@ -258,7 +294,7 @@ function MatchesPage() {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, debouncedQ, onlyMine, page, userId, scanStatuses, pageSize, videoOnly, mode, kind]);
+  }, [version, debouncedQ, onlyMine, page, userId, scanStatuses, pageSize, videoOnly, mode, kind, duplicatesOnly]);
 
   const filtered = games;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -362,6 +398,14 @@ function MatchesPage() {
             Show all stats
           </label>
           <button
+            onClick={() => navigate({ to: "/matches", search: duplicatesOnly ? {} : { duplicates: true } })}
+            aria-pressed={!!duplicatesOnly}
+            className={`px-3 py-1.5 text-sm rounded border inline-flex items-center gap-1 ${duplicatesOnly ? "bg-amber-500/20 text-amber-300 border-amber-500" : "text-muted-foreground border-border/60 bg-card/60 hover:text-foreground"}`}
+            title={`Find matching player lineups from the last ${DUPLICATE_SEARCH_DAYS} days`}
+          >
+            <AlertTriangle className="size-4" /> Potential duplicates
+          </button>
+          <button
             onClick={() => setVideoOnly((v) => !v)}
             className={`px-3 py-1.5 text-sm rounded border inline-flex items-center gap-1 ${videoOnly ? "bg-coral/20 text-coral border-coral" : "text-muted-foreground border-border/60 bg-card/60 hover:text-foreground"}`}
           >
@@ -402,6 +446,7 @@ function MatchesPage() {
         ) : (
           <div className="grid gap-3">
             {filtered.map((g) => {
+              const duplicate = duplicateMatches.get(g.id);
               const canDelete = isAdmin || (userId && g.created_by === userId);
               const spoiler = videoOnly || !!g.youtube_url;
               const sorted = [...g.game_results].sort((a, b) =>
@@ -422,6 +467,16 @@ function MatchesPage() {
                         <span className="text-xs px-2 py-0.5 rounded border border-coral/40 text-coral inline-flex items-center gap-1"><Youtube className="size-3" /> Video</span>
                       )}
                       {g.is_league && <span className="text-xs px-2 py-0.5 rounded border border-sand/40 text-sand">League</span>}
+                      {duplicate && (
+                        <Link
+                          to="/match/$matchId"
+                          params={{ matchId: duplicate.game.public_match_id ?? duplicate.game.id }}
+                          className="inline-flex items-center gap-1 rounded border border-amber-500/60 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-300 hover:bg-amber-500/20"
+                          title={`${duplicate.matchCount}/${duplicate.playerCount} players match${duplicate.exactScorecard ? " with an identical scorecard" : ""}`}
+                        >
+                          <AlertTriangle className="size-3" /> Potential duplicate of #{duplicate.game.public_match_id ?? duplicate.game.id.slice(0, 8)} · {formatDistanceToNowStrict(new Date(duplicate.game.created_at), { addSuffix: true })}
+                        </Link>
+                      )}
                       {g.play_mode && <span className="text-xs px-2 py-0.5 rounded bg-secondary/60 text-secondary-foreground">{g.play_mode === "live" ? "Live" : "Async"}</span>}
                       {tags.map((t) => (
                         <span key={t} className="text-xs px-2 py-0.5 rounded bg-secondary/60 text-secondary-foreground">

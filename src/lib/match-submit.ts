@@ -2,6 +2,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { saveGame } from "@/lib/games.functions";
 import { uploadToR2 } from "@/lib/storage-r2";
 import { snapToKnownSpelling } from "@/lib/name-normalize";
+import { findBestDuplicate, type DuplicateMatch } from "@/lib/duplicate-match";
 
 export type SubmitMatchRow = {
   placement: number;
@@ -45,26 +46,29 @@ export type SubmitMatchInput = {
 export type SaveGameResult = Awaited<ReturnType<typeof saveGame>>;
 
 export type SubmitMatchResult =
-  | { status: "duplicate" }
+  | { status: "duplicate"; candidate: DuplicateMatch }
   | {
       status: "ok";
       saveResult: SaveGameResult;
       publicMatchId: string;
       tournamentApplied: boolean;
       pendingReview: boolean;
+      /** A second lookup catches another uploader saving during our own save. */
+      postSaveDuplicate: DuplicateMatch | null;
     };
 
 
 /**
  * Unified upload pipeline used by /upload and /tournament.
  *
- * 1. Duplicate check against the last 100 uploaded games (fingerprint on
- *    placement|player|leader|points). Skippable via confirmDuplicate.
+ * 1. Player-keyed duplicate check across the last 60 days. A complete normalized
+ *    lineup always warns; 3/4 needs the same winner and shared scorecard.
  * 2. Upload screenshot directly to Cloudflare R2 (`match-screenshots`).
  * 3. Save game globally via `saveGame` (ELO + game_results rows).
  * 4. Fire-and-forget sandbox sync (never blocks).
  * 5. If a tournament slot is provided: upsert `tournament_table_screenshots`
  *    and update the matching `tournament_matches` rows for that table.
+ * 6. Repeat the lookup after saving to catch simultaneous uploads.
  */
 export async function submitMatch(input: SubmitMatchInput): Promise<SubmitMatchResult> {
   const rows = await snapToKnownSpelling(input.rows.map((r) => ({
@@ -75,8 +79,11 @@ export async function submitMatch(input: SubmitMatchInput): Promise<SubmitMatchR
   })));
 
   if (!input.confirmDuplicate) {
-    const dup = await checkRecentDuplicate(rows);
-    if (dup) return { status: "duplicate" };
+    const duplicate = await findBestDuplicate(rows).catch((error) => {
+      console.error("Pre-upload duplicate check failed:", error);
+      return null;
+    });
+    if (duplicate) return { status: "duplicate", candidate: duplicate };
   }
 
   // 1. Screenshot upload — Cloudflare R2 only (Supabase Storage no longer used)
@@ -220,7 +227,16 @@ export async function submitMatch(input: SubmitMatchInput): Promise<SubmitMatchR
     else pendingReview = true;
   }
 
-  return { status: "ok", saveResult, publicMatchId, tournamentApplied, pendingReview };
+  // Two players can both pass the first check before either save finishes.
+  // Always check once more unless the uploader explicitly confirmed a warning.
+  const postSaveDuplicate = input.confirmDuplicate
+    ? null
+    : await findBestDuplicate(rows, { excludeGameId: saveResult.game_id }).catch((error) => {
+        console.error("Post-upload duplicate check failed:", error);
+        return null;
+      });
+
+  return { status: "ok", saveResult, publicMatchId, tournamentApplied, pendingReview, postSaveDuplicate };
 }
 
 
@@ -258,44 +274,4 @@ export async function detectTournamentTable(
     }
   }
   return best && bestScore >= 2 ? best : null;
-}
-
-async function checkRecentDuplicate(rows: SubmitMatchRow[]): Promise<boolean> {
-  const fp = fingerprint(rows);
-  const { data: recent } = await supabase
-    .from("games")
-    .select("id, game_results(placement, player_name, leader_name, points)")
-    .order("created_at", { ascending: false })
-    .limit(100);
-  if (!recent) return false;
-  for (const g of recent) {
-    const gr =
-      (g as {
-        game_results?: Array<{
-          placement: number;
-          player_name: string;
-          leader_name: string | null;
-          points: number;
-        }>;
-      }).game_results ?? [];
-    if (gr.length !== rows.length) continue;
-    const other = gr.map((r) => ({
-      placement: r.placement,
-      player_name: r.player_name,
-      leader_name: r.leader_name ?? "",
-      points: r.points,
-    }));
-    if (fingerprint(other) === fp) return true;
-  }
-  return false;
-}
-
-function fingerprint(rows: SubmitMatchRow[]): string {
-  return rows
-    .map(
-      (r) =>
-        `${r.placement}|${r.player_name.trim().toLowerCase()}|${(r.leader_name ?? "").trim().toLowerCase()}|${Number(r.points) || 0}`,
-    )
-    .sort()
-    .join("::");
 }

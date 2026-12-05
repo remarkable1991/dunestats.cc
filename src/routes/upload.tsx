@@ -13,7 +13,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
-import { parseScreenshot, saveGame } from "@/lib/games.functions";
+import { deleteGame, parseScreenshot, saveGame } from "@/lib/games.functions";
+import { DuplicateMatchDialog } from "@/components/DuplicateMatchDialog";
+import type { DuplicateMatch } from "@/lib/duplicate-match";
 import { normalizeNames } from "@/lib/name-normalize";
 import { detectExpansions } from "@/lib/leaders";
 import { detectTournamentFromPlayers, detectTournamentCandidate, type TournamentCandidate } from "@/lib/tournament-detect";
@@ -41,7 +43,16 @@ export const Route = createFileRoute("/upload")({
     const n = Number(s.lobby);
     return Number.isInteger(n) && n > 0 ? { lobby: n } : {};
   },
-  head: () => ({ meta: [{ title: "Upload match · Strategy Arena" }] }),
+  head: () => ({
+    meta: [
+      { title: "Upload a Dune: Imperium match · DuneStats" },
+      { name: "description", content: "Scan a Dune: Imperium end-screen, verify the scorecard, and report your match with strong duplicate detection." },
+      { property: "og:title", content: "Upload a Dune: Imperium match · DuneStats" },
+      { property: "og:description", content: "Report your match, check every player, and avoid duplicate results before saving." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+    ],
+  }),
   component: UploadPage,
 });
 
@@ -76,7 +87,11 @@ function UploadPage() {
   const [playMode, setPlayMode] = useState<PlayMode | null>(null);
   const [scanned, setScanned] = useState(false);
   const [adjusted, setAdjusted] = useState(false);
-  const [duplicateWarn, setDuplicateWarn] = useState(false);
+  const [duplicateCandidate, setDuplicateCandidate] = useState<DuplicateMatch | null>(null);
+  const [duplicateDialogOpen, setDuplicateDialogOpen] = useState(false);
+  const [postSaveDuplicate, setPostSaveDuplicate] = useState<DuplicateMatch | null>(null);
+  const [postDuplicateDialogOpen, setPostDuplicateDialogOpen] = useState(false);
+  const [deletingDuplicate, setDeletingDuplicate] = useState(false);
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
   const [checkingDup, setCheckingDup] = useState(false);
   const [detectedTournamentNum, setDetectedTournamentNum] = useState<number | null>(null);
@@ -160,7 +175,10 @@ function UploadPage() {
     setRows(emptyRows());
     setScanned(false);
     setAdjusted(false);
-    setDuplicateWarn(false);
+    setDuplicateCandidate(null);
+    setDuplicateDialogOpen(false);
+    setPostSaveDuplicate(null);
+    setPostDuplicateDialogOpen(false);
     setConfirmDuplicate(false);
     setDetectedTournamentNum(null);
     setDetectedTable(null);
@@ -332,9 +350,13 @@ function UploadPage() {
         playMode,
       });
       if (result.status === "duplicate") {
-        setDuplicateWarn(true);
+        setDuplicateCandidate(result.candidate);
+        setDuplicateDialogOpen(true);
+        setConfirmDuplicate(false);
         return;
       }
+      setPostSaveDuplicate(result.postSaveDuplicate);
+      setPostDuplicateDialogOpen(!!result.postSaveDuplicate);
       await confirmUploaderIdentity(result.saveResult.game_id);
       if (dupLeaders.length) {
         const { data: dg } = await supabase.from("games").select("id").eq("public_match_id", result.publicMatchId).maybeSingle();
@@ -342,7 +364,7 @@ function UploadPage() {
       }
       setLastSave(result.saveResult);
       setLastMatchId(result.publicMatchId);
-      setMatchDialogOpen(true);
+      setMatchDialogOpen(!result.postSaveDuplicate);
       if (result.tournamentApplied) {
         toast.success(`Submitted to Tournament #${tournament!.num} · ${tournament!.round} · ${tournament!.table} and global leaderboard.`);
       } else if (result.pendingReview) {
@@ -365,6 +387,23 @@ function UploadPage() {
     } finally {
       setSaving(false);
       setCheckingDup(false);
+    }
+  };
+
+  const deletePostUploadDuplicate = async () => {
+    if (!lastSave || !postSaveDuplicate) return;
+    setDeletingDuplicate(true);
+    try {
+      await deleteGame({ data: { game_id: lastSave.game_id } });
+      toast.success("Duplicate deleted and its ratings reverted.");
+      setPostDuplicateDialogOpen(false);
+      setLastSave(null);
+      setLastMatchId(null);
+      navigate({ to: "/match/$matchId", params: { matchId: postSaveDuplicate.game.public_match_id ?? postSaveDuplicate.game.id } });
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete the duplicate.");
+    } finally {
+      setDeletingDuplicate(false);
     }
   };
 
@@ -400,6 +439,7 @@ function UploadPage() {
   if (checking) return null;
 
   const hasUnrecognized = scanned && rows.some((r) => !isCanonicalLeader(r.leader_name));
+  const duplicateWarn = !!duplicateCandidate;
   const nameCounts = new Map<string, number>();
   for (const r of rows) {
     const k = r.player_name.trim().toLowerCase();
@@ -667,28 +707,19 @@ function UploadPage() {
                     </div>
                   </div>
                 )}
-                {duplicateWarn && (
-                  <div
-                    ref={(el) => el?.scrollIntoView({ behavior: "smooth", block: "center" })}
-                    role="alert"
-                    className="mt-4 rounded-xl border-2 border-destructive bg-destructive/15 p-5 space-y-3 shadow-lg"
-                  >
+                {duplicateCandidate && (
+                  <div role="alert" className="mt-4 space-y-3 rounded-xl border-2 border-destructive bg-destructive/15 p-4 shadow-lg">
                     <div className="flex items-start gap-3">
-                      <AlertTriangle className="size-8 shrink-0 text-destructive" />
+                      <AlertTriangle className="size-7 shrink-0 text-destructive" />
                       <div>
-                        <p className="text-lg font-bold text-destructive">Duplicate game detected</p>
-                        <p className="text-sm text-foreground mt-1">
-                          This exact match was already uploaded recently. Check the Matches page first — it was probably submitted by another player.
-                        </p>
+                        <p className="font-bold text-destructive">Possible duplicate: #{duplicateCandidate.game.public_match_id ?? duplicateCandidate.game.id}</p>
+                        <p className="mt-1 text-sm">{duplicateCandidate.matchCount}/{duplicateCandidate.playerCount} players match. Check the existing scorecard before submitting.</p>
                       </div>
                     </div>
-                    <label className="flex items-center gap-2 cursor-pointer rounded-md bg-background/60 px-3 py-2 text-sm font-medium">
-                      <Checkbox
-                        checked={confirmDuplicate}
-                        onCheckedChange={(c) => setConfirmDuplicate(!!c)}
-                      />
-                      <span>Yes, this is a different game — submit anyway</span>
-                    </label>
+                    <Button className="w-full" onClick={() => navigate({ to: "/match/$matchId", params: { matchId: duplicateCandidate.game.public_match_id ?? duplicateCandidate.game.id } })}>
+                      Nevermind, go to that match
+                    </Button>
+                    <Button variant="outline" className="w-full" onClick={() => setDuplicateDialogOpen(true)}>Review scorecard and options</Button>
                   </div>
                 )}
                 {candidate && !detectedTable && (
@@ -846,6 +877,22 @@ function UploadPage() {
           </Card>
         </div>
         {uploaderIdentityDialog}
+        <DuplicateMatchDialog
+          candidate={duplicateCandidate}
+          open={duplicateDialogOpen}
+          onOpenChange={setDuplicateDialogOpen}
+          mode="before"
+          confirmDuplicate={confirmDuplicate}
+          onConfirmDuplicate={setConfirmDuplicate}
+        />
+        <DuplicateMatchDialog
+          candidate={postSaveDuplicate}
+          open={postDuplicateDialogOpen}
+          onOpenChange={setPostDuplicateDialogOpen}
+          mode="after"
+          onDelete={() => void deletePostUploadDuplicate()}
+          deleting={deletingDuplicate}
+        />
         <Dialog open={matchDialogOpen} onOpenChange={setMatchDialogOpen}>
           <DialogContent className="max-w-md">
             <DialogHeader>

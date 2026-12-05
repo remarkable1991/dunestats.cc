@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { supabase } from "@/integrations/supabase/client";
-import { parseScreenshot } from "@/lib/games.functions";
+import { deleteGame, parseScreenshot } from "@/lib/games.functions";
+import { DuplicateMatchDialog } from "@/components/DuplicateMatchDialog";
+import type { DuplicateMatch } from "@/lib/duplicate-match";
 import { normalizeNames } from "@/lib/name-normalize";
 import { translateLeader, isCanonicalLeader, leadersForMode } from "@/lib/leader-translate";
 import { SelectGroup, SelectLabel } from "@/components/ui/select";
@@ -58,6 +60,12 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [dup, setDup] = useState(false);
+  const [dupCandidate, setDupCandidate] = useState<DuplicateMatch | null>(null);
+  const [dupDialogOpen, setDupDialogOpen] = useState(false);
+  const [postSaveDuplicate, setPostSaveDuplicate] = useState<DuplicateMatch | null>(null);
+  const [postDuplicateDialogOpen, setPostDuplicateDialogOpen] = useState(false);
+  const [postUploadedMatchId, setPostUploadedMatchId] = useState<string | null>(null);
+  const [deletingDuplicate, setDeletingDuplicate] = useState(false);
   const {
     offer: offerUploaderIdentity,
     confirmForGame: confirmUploaderIdentity,
@@ -78,7 +86,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const analyze = useCallback(async (f: File) => {
     resetUploaderIdentity();
     setManual(false);
-    setFile(f); setDup(false); setRows([]);
+    setFile(f); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostUploadedMatchId(null); setRows([]);
     setPreview((p) => { if (p) URL.revokeObjectURL(p); return URL.createObjectURL(f); });
     setParsing(true);
     try {
@@ -120,12 +128,16 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const modeLeaders = useMemo(() => leadersForMode(lobbyFormat(row)), [row]);
   const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const reorder = (from: number, to: number) => setRows((rs) => reorderLobbyRows(rs, from, to));
-  const reset = () => { resetUploaderIdentity(); setFile(null); setManual(false); setRows([]); setDup(false); setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; }); };
+  const reset = () => { resetUploaderIdentity(); setFile(null); setManual(false); setRows([]); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostDuplicateDialogOpen(false); setPostUploadedMatchId(null); setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; }); };
   const startManual = () => {
     resetUploaderIdentity();
     setFile(null);
     setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; });
     setDup(false);
+    setDupCandidate(null);
+    setDupDialogOpen(false);
+    setPostSaveDuplicate(null);
+    setPostUploadedMatchId(null);
     const prefilled = manualRowsFromSeats(seats, UNKNOWN_NAME);
     setRows(prefilled);
     setManual(true);
@@ -163,7 +175,12 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
         rows: cleanRows.map((r) => ({ placement: r.placement, player_name: r.player_name, leader_name: r.leader_name, points: r.points })),
         tournament: null, pendingTournament: null, confirmDuplicate: dup, playMode: f.playMode,
       });
-      if (result.status === "duplicate") { setDup(true); toast.warning("This looks like an already uploaded game. Press submit again to confirm."); return; }
+      if (result.status === "duplicate") {
+        setDupCandidate(result.candidate);
+        setDupDialogOpen(true);
+        setDup(false);
+        return;
+      }
       await confirmUploaderIdentity(result.saveResult.game_id);
       await linkMatchToLobby(row.id, result.publicMatchId);
       // Automatically sync seat names, Discord ↔ IGN links and aliases for confident matches; changes are logged for admins.
@@ -186,11 +203,35 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
         if (error) console.error("Review flag failed", error);
         toast.success(changes.length ? "Result saved. Player names were updated automatically." : "Result saved. An admin will double-check the player names.");
       } else toast.success("Result saved and linked to this lobby.");
+      if (result.postSaveDuplicate) {
+        setPostSaveDuplicate(result.postSaveDuplicate);
+        setPostUploadedMatchId(result.publicMatchId);
+        setPostDuplicateDialogOpen(true);
+        return;
+      }
       reset();
       onDone(result.publicMatchId);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Save failed");
     } finally { setSaving(false); }
+  };
+
+  const deletePostUploadDuplicate = async () => {
+    if (!postSaveDuplicate) return;
+    setDeletingDuplicate(true);
+    try {
+      const { data: saved } = await supabase.from("games").select("id").eq("public_match_id", postUploadedMatchId ?? "").maybeSingle();
+      if (!saved?.id) throw new Error("Could not find the newly saved match. Open Matches to delete it.");
+      await deleteGame({ data: { game_id: saved.id } });
+      const existingId = postSaveDuplicate.game.public_match_id ?? postSaveDuplicate.game.id;
+      toast.success("Duplicate deleted and its ratings reverted.");
+      reset();
+      onDone(existingId, true);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete the duplicate.");
+    } finally {
+      setDeletingDuplicate(false);
+    }
   };
 
   if (!file && !manual) {
@@ -261,6 +302,8 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   return (
     <Card className="p-4 space-y-4 bg-background/40">
       {uploaderIdentityDialog}
+      <DuplicateMatchDialog candidate={dupCandidate} open={dupDialogOpen} onOpenChange={setDupDialogOpen} mode="before" confirmDuplicate={dup} onConfirmDuplicate={setDup} />
+      <DuplicateMatchDialog candidate={postSaveDuplicate} open={postDuplicateDialogOpen} onOpenChange={setPostDuplicateDialogOpen} mode="after" onDelete={() => void deletePostUploadDuplicate()} deleting={deletingDuplicate} />
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-medium">
           {parsing ? <Loader2 className="size-4 animate-spin" /> : manual ? <ClipboardList className="size-5 text-primary" /> : <StatusBadge status={report.status} />}
@@ -319,10 +362,18 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
           {report.status !== "green" && (
             <p className="text-xs text-muted-foreground">You can still submit. Because not every player is confirmed, an admin will check it in the next few days.</p>
           )}
-          <div className="flex items-center gap-3">
-            <Button onClick={() => void submit()} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />}{dup ? "Confirm duplicate & submit" : "Submit result"}</Button>
-            <Link to="/upload" className="text-xs text-muted-foreground hover:underline">Use the full upload page instead</Link>
-          </div>
+          {postSaveDuplicate ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button variant="outline" onClick={() => setPostDuplicateDialogOpen(true)}>Review duplicate warning</Button>
+              <Button variant="ghost" onClick={() => { const id = postUploadedMatchId ?? undefined; reset(); onDone(id); }}>Keep my upload and continue</Button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-3">
+              <Button onClick={() => void submit()} disabled={saving}>{saving && <Loader2 className="size-4 animate-spin" />}{dup ? "Confirm duplicate & submit" : "Submit result"}</Button>
+              {dupCandidate && <Button variant="outline" onClick={() => setDupDialogOpen(true)}>Review duplicate</Button>}
+              <Link to="/upload" className="text-xs text-muted-foreground hover:underline">Use the full upload page instead</Link>
+            </div>
+          )}
         </div>
       )}
     </Card>
