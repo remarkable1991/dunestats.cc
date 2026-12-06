@@ -47,4 +47,4 @@
 - Presence: own-row `touch_presence` heartbeat; thresholds in `src/lib/presence.ts`.
 - Overdue League reports: server verifies seat/LFG admin; "not played" uses `lfg_cancel_sp_plan`.
 - League void votes: service-only `*_for(p_uid)` RPCs derive the seat; advisory only.
-- Overdue League answers: any Game History upload locks "not played" server-side; optional leader/VP/rank on uploads only prefill manual entry via pure helpers in `src/lib/lfg-overdue.ts`, never auto-submit results.
+- Overdue League: Game History locks "not played" server-side; reported stats only prefill manual entry.
