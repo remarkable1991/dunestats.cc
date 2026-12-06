@@ -17,9 +17,11 @@ type Props = {
   onReported?: () => void;
   /** Set for results linked to a League lobby: the dialog first asks about voiding. */
   voidTarget?: { lobbyId: number; gameId: string } | null;
+  /** Text the free-text reason starts with (ordinary report flow). */
+  prefillReason?: string;
 };
 
-export function ReportIssueDialog({ matchId, lobbyId, label = "⚑ Report issue", onReported, voidTarget }: Props) {
+export function ReportIssueDialog({ matchId, lobbyId, label = "⚑ Report issue", onReported, voidTarget, prefillReason }: Props) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState(matchId ?? "");
   const [lobby, setLobby] = useState(lobbyId != null ? String(lobbyId) : "");
@@ -31,7 +33,7 @@ export function ReportIssueDialog({ matchId, lobbyId, label = "⚑ Report issue"
 
   const onOpenChange = (o: boolean) => {
     setOpen(o);
-    if (o) { setStep(voidTarget ? "ask" : "issue"); setReason(""); }
+    if (o) { setStep(voidTarget ? "ask" : "issue"); setReason(voidTarget ? "" : (prefillReason ?? "")); }
   };
 
   const submit = async () => {

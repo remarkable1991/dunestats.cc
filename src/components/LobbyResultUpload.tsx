@@ -23,6 +23,10 @@ import { Dialog, DialogContent, DialogTrigger } from "@/components/ui/dialog";
 import { useUploaderIdentity } from "@/components/UploaderIdentityDialog";
 import { manualRowsFromSeats, reorderLobbyRows, snapToSeatNames } from "@/lib/lobby-manual-result";
 import { UNKNOWN_NAME } from "@/lib/lfg-seats";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { listOverdueReports } from "@/lib/lfg-overdue.functions";
+import { latestStatsByPlayer, prefillRows } from "@/lib/lfg-overdue";
 import exampleMatch from "@/assets/example-match.png.asset.json";
 
 type Row = { placement: number; player_name: string; leader_name: string; points: number };
@@ -52,6 +56,8 @@ function StatusBadge({ status }: { status: MatchStatus }) {
 
 export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow; seats: Seat[]; userId: string | null; onDone: (matchId?: string, alreadyUploaded?: boolean) => void }) {
   const [file, setFile] = useState<File | null>(null);
+  const listReports = useServerFn(listOverdueReports);
+  const { data: overdueReports = [] } = useQuery({ queryKey: ["overdue-reports", row.id], queryFn: () => listReports({ data: { lobbyId: row.id } }), enabled: !!row.is_league });
   const [manual, setManual] = useState(false);
   const [preview, setPreview] = useState<string | null>(null);
   const [rows, setRows] = useState<Row[]>([]);
@@ -138,7 +144,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
     setDupDialogOpen(false);
     setPostSaveDuplicate(null);
     setPostUploadedMatchId(null);
-    const prefilled = manualRowsFromSeats(seats, UNKNOWN_NAME);
+    const prefilled = prefillRows(manualRowsFromSeats(seats, UNKNOWN_NAME), latestStatsByPlayer(overdueReports));
     setRows(prefilled);
     setManual(true);
     void offerUploaderIdentity(prefilled, (detectedName, canonicalName) => {

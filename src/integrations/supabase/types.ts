@@ -814,9 +814,12 @@ export type Database = {
           created_at: string
           id: string
           image_path: string | null
+          leader_name: string | null
           lobby_id: number
           on_behalf: boolean
+          placement: number | null
           player_name: string
+          points: number | null
           submitted_by: string | null
           submitted_by_name: string | null
         }
@@ -826,9 +829,12 @@ export type Database = {
           created_at?: string
           id?: string
           image_path?: string | null
+          leader_name?: string | null
           lobby_id: number
           on_behalf?: boolean
+          placement?: number | null
           player_name: string
+          points?: number | null
           submitted_by?: string | null
           submitted_by_name?: string | null
         }
@@ -837,9 +843,12 @@ export type Database = {
           created_at?: string
           id?: string
           image_path?: string | null
+          leader_name?: string | null
           lobby_id?: number
           on_behalf?: boolean
+          placement?: number | null
           player_name?: string
+          points?: number | null
           submitted_by?: string | null
           submitted_by_name?: string | null
         }

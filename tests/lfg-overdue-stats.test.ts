@@ -1,0 +1,23 @@
+import { describe, expect, it } from "vitest";
+import { completeStatsCount, latestStatsByPlayer, notPlayedLocked, prefillRows } from "@/lib/lfg-overdue";
+
+const rep = (player_name: string, action: "history" | "not_played", s: Partial<{ leader_name: string; points: number; placement: number }> = {}, created_at = "2026-12-06T10:00:00Z") =>
+  ({ player_name, action, created_at, leader_name: s.leader_name ?? null, points: s.points ?? null, placement: s.placement ?? null });
+
+describe("overdue League stats", () => {
+  it("locks 'not played' once any Game History exists", () => {
+    expect(notPlayedLocked([rep("A", "not_played")])).toBe(false);
+    expect(notPlayedLocked([rep("A", "history")])).toBe(true);
+  });
+  it("prefills reported players and keeps others", () => {
+    const stats = latestStatsByPlayer([rep("Bob", "history", { leader_name: "Paul Atreides", points: 11, placement: 1 })]);
+    const rows = [{ placement: 1, player_name: "Ann", leader_name: "", points: 0 }, { placement: 2, player_name: "bob", leader_name: "", points: 0 }];
+    const out = prefillRows(rows, stats);
+    expect(out.find((r) => r.player_name === "bob")).toMatchObject({ leader_name: "Paul Atreides", points: 11 });
+    expect(out.find((r) => r.player_name === "Ann")?.leader_name).toBe("");
+  });
+  it("counts only fully recorded players", () => {
+    const stats = latestStatsByPlayer([rep("A", "history", { leader_name: "X", points: 9, placement: 2 }), rep("B", "history", { points: 5 })]);
+    expect(completeStatsCount(stats)).toBe(1);
+  });
+});

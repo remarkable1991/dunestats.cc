@@ -18,6 +18,9 @@ export const reportOverdueLeague = createServerFn({ method: "POST" })
     playerName: z.string().trim().min(1).max(80).optional(),
     imageBase64: z.string().max(Math.ceil(MAX_BYTES * 1.4)).optional(),
     contentType: z.enum(["image/png", "image/jpeg", "image/webp"]).optional(),
+    leaderName: z.string().trim().min(1).max(80).optional(),
+    points: z.number().int().min(0).max(99).optional(),
+    placement: z.number().int().min(1).max(4).optional(),
   }).refine((d) => d.action !== "history" || (d.imageBase64 && d.contentType), "Attach a screenshot"))
   .handler(async ({ data, context }) => {
     const { userId } = context as { userId: string };
@@ -55,6 +58,11 @@ export const reportOverdueLeague = createServerFn({ method: "POST" })
       playerName = mine?.name ?? myName;
     }
 
+    if (data.action === "not_played") {
+      const { count } = await db.from("lfg_overdue_reports").select("id", { count: "exact", head: true }).eq("lobby_id", row.id).eq("action", "history");
+      if ((count ?? 0) > 0) throw new Error("Someone already uploaded Game History for this game, so it was played. Upload yours or suggest voiding the result.");
+    }
+
     let imagePath: string | null = null;
     if (data.action === "history") {
       const bytes = Buffer.from(data.imageBase64!, "base64");
@@ -69,6 +77,7 @@ export const reportOverdueLeague = createServerFn({ method: "POST" })
     const { error: insErr } = await db.from("lfg_overdue_reports").insert({
       lobby_id: row.id, player_name: playerName, action: data.action, image_path: imagePath,
       submitted_by: userId, submitted_by_name: actorName, on_behalf: onBehalf,
+      ...(data.action === "history" ? { leader_name: data.leaderName ?? null, points: data.points ?? null, placement: data.placement ?? null } : {}),
     });
     if (insErr) throw new Error("Could not save your answer. Please try again.");
     const what = data.action === "not_played" ? "reported the game was not played (lobby cancelled)" : "uploaded a Game History screenshot";
@@ -91,7 +100,7 @@ export const listOverdueReports = createServerFn({ method: "GET" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const db = supabaseAdmin as any;
     const { data: rows } = await db.from("lfg_overdue_reports")
-      .select("id,lobby_id,player_name,action,image_path,submitted_by_name,on_behalf,created_at")
+      .select("id,lobby_id,player_name,action,image_path,submitted_by_name,on_behalf,created_at,leader_name,points,placement")
       .eq("lobby_id", data.lobbyId).order("created_at", { ascending: true });
     return Promise.all(((rows ?? []) as any[]).map(async (r) => {
       let image_url: string | null = null;
@@ -99,6 +108,6 @@ export const listOverdueReports = createServerFn({ method: "GET" })
         const { data: s } = await db.storage.from("match-screenshots").createSignedUrl(r.image_path, 3600);
         image_url = s?.signedUrl ?? null;
       }
-      return { id: r.id, lobby_id: r.lobby_id, player_name: r.player_name, action: r.action, submitted_by_name: r.submitted_by_name, on_behalf: r.on_behalf, created_at: r.created_at, image_url };
+      return { id: r.id, lobby_id: r.lobby_id, player_name: r.player_name, action: r.action, submitted_by_name: r.submitted_by_name, on_behalf: r.on_behalf, created_at: r.created_at, image_url, leader_name: r.leader_name ?? null, points: r.points ?? null, placement: r.placement ?? null };
     }));
   });
