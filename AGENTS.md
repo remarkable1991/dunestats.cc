@@ -47,5 +47,4 @@
 - Presence: own-row `touch_presence` heartbeat; thresholds in `src/lib/presence.ts`.
 - Overdue League reports: server verifies seat/LFG admin; "not played" uses `lfg_cancel_sp_plan`.
 - League void votes: service-only `*_for(p_uid)` RPCs derive the seat; advisory only.
-- Overdue League: Game History locks "not played" server-side; reported stats only prefill manual entry.
-- Overdue League reporting lives on `/lfg/$id/manualreport` (the only page-wide paste target for Game History); the server resolves Discord seats with `resolveLobbyIdentities` so admin-picked names match what the lobby shows.
+- Overdue League: reported on `/lfg/$id/manualreport` (sole Game History paste target); Game History locks "not played" server-side; stats only prefill; server resolves Discord seats like the lobby page.
