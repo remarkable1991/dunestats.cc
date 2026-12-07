@@ -1,11 +1,12 @@
+import { isUnknownLeader } from "@/lib/leader-translate";
 import { supabase } from "@/integrations/supabase/client";
 
-/** Leaders picked by more than one player (each leader is unique in a game). */
+/** Leaders picked by more than one player (each leader is unique in a game; "Unknown leader" may repeat). */
 export function duplicateLeaders(leaders: Array<string | null | undefined>): string[] {
   const seen = new Map<string, number>();
   for (const l of leaders) {
     const v = (l ?? "").trim();
-    if (v) seen.set(v, (seen.get(v) ?? 0) + 1);
+    if (v && !isUnknownLeader(v)) seen.set(v, (seen.get(v) ?? 0) + 1);
   }
   return [...seen].filter(([, n]) => n > 1).map(([l]) => l);
 }

@@ -10,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { completeStatsCount, isOverdueLeague, latestStatsByPlayer, notPlayedLocked, type OverdueReport } from "@/lib/lfg-overdue";
 import { ReportIssueDialog } from "@/components/ReportIssueDialog";
 import { VOID_PREFILL } from "@/lib/league-void";
-import { leadersForMode } from "@/lib/leader-translate";
+import { leadersForMode, UNKNOWN_LEADER } from "@/lib/leader-translate";
 import { lobbyFormat } from "@/lib/league-lobby-detect";
 import type { LfgRow } from "@/lib/lfg-seats";
 import { listOverdueReports, reportOverdueLeague } from "@/lib/lfg-overdue.functions";
@@ -37,7 +37,7 @@ export function OverdueReportForm({ lobbyId, seatNames, onDone, format }: { lobb
   const list = useServerFn(listOverdueReports);
   const { data: existing = [] } = useQuery({ queryKey: ["overdue-reports", lobbyId], queryFn: () => list({ data: { lobbyId } }) });
   const locked = notPlayedLocked(existing);
-  const leaders = useMemo(() => { if (!format) return [] as string[]; const l = leadersForMode(lobbyFormat(format)); return [...l.preferred, ...l.others]; }, [format]);
+  const leaders = useMemo(() => { if (!format) return [UNKNOWN_LEADER]; const l = leadersForMode(lobbyFormat(format)); return [UNKNOWN_LEADER, ...l.preferred, ...l.others]; }, [format]);
   const [leader, setLeader] = useState("");
   const [vp, setVp] = useState("");
   const [rank, setRank] = useState("");
@@ -163,6 +163,7 @@ export function OverdueReportForm({ lobbyId, seatNames, onDone, format }: { lobb
           <label className="text-xs">Leader
             <input list={`overdue-leaders-${lobbyId}`} value={leader} onChange={(e) => setLeader(e.target.value)} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm" />
             <datalist id={`overdue-leaders-${lobbyId}`}>{leaders.map((l) => <option key={l} value={l} />)}</datalist>
+            <button type="button" className="mt-1 text-xs text-primary underline underline-offset-2" onClick={() => setLeader(UNKNOWN_LEADER)}>Don't know the leader</button>
           </label>
           <label className="text-xs">VP
             <input type="number" min={0} max={99} value={vp} onChange={(e) => setVp(e.target.value)} className="mt-1 w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm" />

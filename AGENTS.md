@@ -48,3 +48,4 @@
 - Overdue League reports: server verifies seat/LFG admin; "not played" uses `lfg_cancel_sp_plan`.
 - League void votes: service-only `*_for(p_uid)` RPCs derive the seat; advisory only.
 - Overdue League: reported on `/lfg/$id/manualreport` (sole Game History paste target); Game History locks "not played" server-side; stats only prefill; server resolves Discord seats like the lobby page.
+- "Unknown leader" (`UNKNOWN_LEADER` in `leader-translate.ts`) is a UI sentinel for manual League reports, saved as a NULL leader via `leaderForSave`; never store the label so leader stats stay clean.

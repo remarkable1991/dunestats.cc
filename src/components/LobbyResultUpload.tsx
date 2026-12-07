@@ -10,7 +10,7 @@ import { deleteGame, parseScreenshot } from "@/lib/games.functions";
 import { DuplicateMatchDialog } from "@/components/DuplicateMatchDialog";
 import type { DuplicateMatch } from "@/lib/duplicate-match";
 import { normalizeNames } from "@/lib/name-normalize";
-import { translateLeader, isCanonicalLeader, leadersForMode } from "@/lib/leader-translate";
+import { translateLeader, isCanonicalLeader, leadersForMode, UNKNOWN_LEADER, isUnknownLeader, leaderForSave } from "@/lib/leader-translate";
 import { SelectGroup, SelectLabel } from "@/components/ui/select";
 import { submitMatch } from "@/lib/match-submit";
 import { linkMatchToLobby, lobbyFormat } from "@/lib/league-lobby-detect";
@@ -159,7 +159,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const submit = async () => {
     if (!userId) return toast.error("Sign in to submit");
     if (rows.length < 3) return toast.error("Need at least 3 players");
-    if (rows.some((r) => !r.player_name.trim() || !isCanonicalLeader(r.leader_name))) return toast.error("Fill in every name and pick a valid leader.");
+    if (rows.some((r) => !r.player_name.trim() || !(isCanonicalLeader(r.leader_name) || (manual && isUnknownLeader(r.leader_name))))) return toast.error("Fill in every name and pick a valid leader.");
     const dupLeaders = duplicateLeaders(rows.map((r) => r.leader_name));
     if (dupLeaders.length) return toast.error(`Each leader can only be picked once (${dupLeaders.join(", ")}).`);
     const f = lobbyFormat(row);
@@ -178,7 +178,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
       const cleanRows = await normalizeNames(snapToSeatNames(rows.map((r) => ({ ...r, player_name: r.player_name.trim() })), seatNames), seatNames);
       const result = await submitMatch({
         userId, file, board: f.board, hasIx: f.hasIx, hasEpic: f.hasEpic, hasImmortality: f.hasImmortality, hasBaseLeaders: f.hasBaseLeaders,
-        rows: cleanRows.map((r) => ({ placement: r.placement, player_name: r.player_name, leader_name: r.leader_name, points: r.points })),
+        rows: cleanRows.map((r) => ({ placement: r.placement, player_name: r.player_name, leader_name: leaderForSave(r.leader_name), points: r.points })),
         tournament: null, pendingTournament: null, confirmDuplicate: dup, playMode: f.playMode,
       });
       if (result.status === "duplicate") {
@@ -338,9 +338,10 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
                   <Button type="button" size="icon" variant="ghost" className="size-7" onClick={() => reorder(i, i + 1)} disabled={saving || i === rows.length - 1} aria-label={`Move ${r.player_name || `player ${i + 1}`} down`}><ChevronDown className="size-4" /></Button>
                 </div>
                 <Input value={r.player_name} onChange={(e) => update(i, { player_name: e.target.value })} aria-label={`Player ${i + 1} in-game name`} />
-                <Select value={isCanonicalLeader(r.leader_name) ? r.leader_name : undefined} onValueChange={(v) => update(i, { leader_name: v })}>
-                  <SelectTrigger aria-label={`Player ${i + 1} leader`} className={isCanonicalLeader(r.leader_name) ? "" : "border-destructive"}><SelectValue placeholder={r.leader_name || "Pick leader"} /></SelectTrigger>
+                <Select value={isCanonicalLeader(r.leader_name) ? r.leader_name : manual && isUnknownLeader(r.leader_name) ? UNKNOWN_LEADER : undefined} onValueChange={(v) => update(i, { leader_name: v })}>
+                  <SelectTrigger aria-label={`Player ${i + 1} leader`} className={isCanonicalLeader(r.leader_name) || (manual && isUnknownLeader(r.leader_name)) ? "" : "border-destructive"}><SelectValue placeholder={r.leader_name || "Pick leader"} /></SelectTrigger>
                   <SelectContent>
+                    {manual && <SelectGroup><SelectLabel>Not sure</SelectLabel><SelectItem value={UNKNOWN_LEADER}>{UNKNOWN_LEADER} (not counted in leader stats)</SelectItem></SelectGroup>}
                     {([["This mode", modeLeaders.preferred], ["Other leaders", modeLeaders.others]] as const).map(([label, list]) => list.length > 0 && (
                       <SelectGroup key={label}><SelectLabel>{label}</SelectLabel>
                         {list.map((l) => <SelectItem key={l} value={l} disabled={rows.some((o, j) => j !== i && o.leader_name === l)}>{l}</SelectItem>)}

@@ -509,7 +509,9 @@ function ProfilePage() {
   const leaderStats = useMemo(() => {
     const map = new Map<string, { leader: string; picks: number; wins: number; totalPoints: number }>();
     for (const m of filteredMatches) {
-      const lead = m.leader_name?.trim() || "Unknown";
+      // Results saved without a leader ("Unknown leader") count toward no leader's stats.
+      const lead = m.leader_name?.trim();
+      if (!lead) continue;
       const a = map.get(lead) ?? { leader: lead, picks: 0, wins: 0, totalPoints: 0 };
       a.picks += 1;
       if (m.placement === 1) a.wins += 1;
@@ -929,7 +931,7 @@ function ProfilePage() {
                         {m.games ? new Date(m.games.created_at).toLocaleDateString() : ""}
                       </td>
                       <td className="px-4 py-2 tabular-nums">{m.placement}</td>
-                      <td className="px-4 py-2 font-medium">{m.leader_name ?? "—"}</td>
+                      <td className="px-4 py-2 font-medium">{m.leader_name ?? "Unknown leader"}</td>
                       <td className="px-4 py-2 text-sand font-display tabular-nums">{m.points}</td>
                       <td className="px-4 py-2 text-xs uppercase tracking-wider text-muted-foreground">
                         <div className="flex flex-col gap-1 items-start">

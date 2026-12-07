@@ -241,6 +241,15 @@ export function isCanonicalLeader(name: string | null | undefined): boolean {
   if (!name) return false;
   return CANONICAL_KEYS.has(keyOf(name));
 }
+/** Chosen when nobody knows which leader a player used; saved as "no leader" so it counts toward no leader's stats. */
+export const UNKNOWN_LEADER = "Unknown leader";
+export function isUnknownLeader(name: string | null | undefined): boolean {
+  return (name ?? "").trim().toLowerCase() === UNKNOWN_LEADER.toLowerCase();
+}
+/** The value stored on a result: unknown leaders are saved without a leader. */
+export function leaderForSave(name: string | null | undefined): string {
+  return isUnknownLeader(name) ? "" : (name ?? "").trim();
+}
 /** Split canonical leaders into those legal in the lobby's mode (shown first) and the rest. */
 export function leadersForMode(f: { board: string; hasIx: boolean; hasBaseLeaders: boolean }): { preferred: string[]; others: string[] } {
   const allowed = new Set<string>(f.board === "uprising" ? ["uprising", ...(f.hasBaseLeaders ? ["base"] : []), ...(f.hasIx ? ["ix"] : [])] : ["base", ...(f.hasIx ? ["ix"] : [])]);
