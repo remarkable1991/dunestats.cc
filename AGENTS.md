@@ -45,7 +45,6 @@
 - Per-player availability links (/availability/$token) use HMAC tokens signed server-side from the service secret and minted only by admins; the token locks tournament and player, bypasses registration open/closed, and only replaces availability in registrations and seats.
 - Recruiter prize eligibility lives per edition in `recruiter_exclusions`; excluded players keep listing but no prize rank or goal points.
 - Presence: own-row `touch_presence` heartbeat; thresholds in `src/lib/presence.ts`.
-- Overdue League reports: server verifies seat/LFG admin; "not played" uses `lfg_cancel_sp_plan`.
 - League void votes: service-only `*_for(p_uid)` RPCs derive the seat; advisory only.
-- Overdue League: reported on `/lfg/$id/manualreport` (sole Game History paste target); Game History locks "not played" server-side; stats only prefill.
+- Overdue League: `/lfg/$id/manualreport` is the sole Game History paste target; server verifies seat/LFG admin; Game History locks "not played" (`lfg_cancel_sp_plan`); stats only prefill.
 - "Unknown leader" is a UI sentinel saved as NULL via `leaderForSave`; keeps leader stats clean.
