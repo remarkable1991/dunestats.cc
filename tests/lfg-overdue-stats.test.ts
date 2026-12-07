@@ -21,3 +21,17 @@ describe("overdue League stats", () => {
     expect(completeStatsCount(stats)).toBe(1);
   });
 });
+
+describe("admin seat lookup", () => {
+  const seats = [{ name: "shipitholla", playerKey: "shipitholla" }, { name: "Miguel", playerKey: "miguel el grande" }, { name: "Unknown player name", playerKey: null }];
+  it("finds a seat by its shown name or player key", async () => {
+    const { findSeatByName } = await import("@/lib/lfg-overdue");
+    expect(findSeatByName(seats, " MIGUEL ")?.name).toBe("Miguel");
+    expect(findSeatByName(seats, "miguel el grande")?.name).toBe("Miguel");
+  });
+  it("never matches an unresolved seat", async () => {
+    const { findSeatByName } = await import("@/lib/lfg-overdue");
+    expect(findSeatByName(seats, "Unknown player name")).toBeUndefined();
+    expect(findSeatByName(seats, "nobody")).toBeUndefined();
+  });
+});

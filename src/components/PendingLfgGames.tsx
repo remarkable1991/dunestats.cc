@@ -58,10 +58,12 @@ export function PendingLfgGames() {
           <li key={r.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-lg border border-border/60 bg-background/60 px-3 py-3 text-sm">
             <div className="min-w-0">
               <div className="truncate font-medium">Lobby #{r.id} · {r.is_league ? "League" : "Casual"}{r.match_id ? ` · ${r.match_id}` : ""}</div>
-              <div className={`mt-1 text-xs ${isOverdueLeague(r) ? "text-amber-500" : "text-teal"}`}>{isOverdueLeague(r) ? "Over 3 hours old · Played or not? Tell us on the lobby" : "Started · Awaiting result"}</div>
+              <div className={`mt-1 text-xs ${isOverdueLeague(r) ? "text-amber-500" : "text-teal"}`}>{isOverdueLeague(r) ? "Over 3 hours old · Played or not? Tell us" : "Started · Awaiting result"}</div>
             </div>
             <Button asChild size="sm" variant="outline" className="shrink-0">
-              <Link to="/lfg/$id" params={{ id: String(r.id) }}>Report on lobby</Link>
+              {isOverdueLeague(r)
+                ? <Link to="/lfg/$id/manualreport" params={{ id: String(r.id) }}>Report this game</Link>
+                : <Link to="/lfg/$id" params={{ id: String(r.id) }}>Report on lobby</Link>}
             </Button>
           </li>
         ))}

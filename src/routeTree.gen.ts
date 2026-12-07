@@ -52,6 +52,7 @@ import { Route as StatsSplatRouteImport } from './routes/stats.$'
 import { Route as TournamentRegisterNumRouteImport } from './routes/tournament-register_.$num'
 import { Route as TournamentNumRouteImport } from './routes/tournament_.$num'
 import { Route as LeadersOriginSlugRouteImport } from './routes/leaders.$origin.$slug'
+import { Route as LfgIdManualreportRouteImport } from './routes/lfg_.$id_.manualreport'
 import { Route as TournamentNumTableRouteImport } from './routes/tournament_.$num_.$table'
 import { Route as ApiPublicEmailOutboxDispatchRouteImport } from './routes/api/public/email-outbox/dispatch'
 import { Route as ApiPublicLfgAlertsDispatchRouteImport } from './routes/api/public/lfg-alerts/dispatch'
@@ -271,6 +272,11 @@ const LeadersOriginSlugRoute = LeadersOriginSlugRouteImport.update({
   path: '/leaders/$origin/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const LfgIdManualreportRoute = LfgIdManualreportRouteImport.update({
+  id: '/lfg_/$id_/manualreport',
+  path: '/lfg/$id/manualreport',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TournamentNumTableRoute = TournamentNumTableRouteImport.update({
   id: '/tournament_/$num_/$table',
   path: '/tournament/$num/$table',
@@ -333,6 +339,7 @@ export interface FileRoutesByFullPath {
   '/rewards/': typeof RewardsIndexRoute
   '/stats/': typeof StatsIndexRoute
   '/leaders/$origin/$slug': typeof LeadersOriginSlugRoute
+  '/lfg/$id/manualreport': typeof LfgIdManualreportRoute
   '/tournament/$num/$table': typeof TournamentNumTableRoute
   '/api/public/email-outbox/dispatch': typeof ApiPublicEmailOutboxDispatchRoute
   '/api/public/lfg-alerts/dispatch': typeof ApiPublicLfgAlertsDispatchRoute
@@ -381,6 +388,7 @@ export interface FileRoutesByTo {
   '/rewards': typeof RewardsIndexRoute
   '/stats': typeof StatsIndexRoute
   '/leaders/$origin/$slug': typeof LeadersOriginSlugRoute
+  '/lfg/$id/manualreport': typeof LfgIdManualreportRoute
   '/tournament/$num/$table': typeof TournamentNumTableRoute
   '/api/public/email-outbox/dispatch': typeof ApiPublicEmailOutboxDispatchRoute
   '/api/public/lfg-alerts/dispatch': typeof ApiPublicLfgAlertsDispatchRoute
@@ -430,6 +438,7 @@ export interface FileRoutesById {
   '/rewards/': typeof RewardsIndexRoute
   '/stats/': typeof StatsIndexRoute
   '/leaders/$origin/$slug': typeof LeadersOriginSlugRoute
+  '/lfg_/$id_/manualreport': typeof LfgIdManualreportRoute
   '/tournament_/$num_/$table': typeof TournamentNumTableRoute
   '/api/public/email-outbox/dispatch': typeof ApiPublicEmailOutboxDispatchRoute
   '/api/public/lfg-alerts/dispatch': typeof ApiPublicLfgAlertsDispatchRoute
@@ -480,6 +489,7 @@ export interface FileRouteTypes {
     | '/rewards/'
     | '/stats/'
     | '/leaders/$origin/$slug'
+    | '/lfg/$id/manualreport'
     | '/tournament/$num/$table'
     | '/api/public/email-outbox/dispatch'
     | '/api/public/lfg-alerts/dispatch'
@@ -528,6 +538,7 @@ export interface FileRouteTypes {
     | '/rewards'
     | '/stats'
     | '/leaders/$origin/$slug'
+    | '/lfg/$id/manualreport'
     | '/tournament/$num/$table'
     | '/api/public/email-outbox/dispatch'
     | '/api/public/lfg-alerts/dispatch'
@@ -576,6 +587,7 @@ export interface FileRouteTypes {
     | '/rewards/'
     | '/stats/'
     | '/leaders/$origin/$slug'
+    | '/lfg_/$id_/manualreport'
     | '/tournament_/$num_/$table'
     | '/api/public/email-outbox/dispatch'
     | '/api/public/lfg-alerts/dispatch'
@@ -625,6 +637,7 @@ export interface RootRouteChildren {
   RewardsIndexRoute: typeof RewardsIndexRoute
   StatsIndexRoute: typeof StatsIndexRoute
   LeadersOriginSlugRoute: typeof LeadersOriginSlugRoute
+  LfgIdManualreportRoute: typeof LfgIdManualreportRoute
   TournamentNumTableRoute: typeof TournamentNumTableRoute
   ApiPublicEmailOutboxDispatchRoute: typeof ApiPublicEmailOutboxDispatchRoute
   ApiPublicLfgAlertsDispatchRoute: typeof ApiPublicLfgAlertsDispatchRoute
@@ -933,6 +946,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LeadersOriginSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/lfg_/$id_/manualreport': {
+      id: '/lfg_/$id_/manualreport'
+      path: '/lfg/$id/manualreport'
+      fullPath: '/lfg/$id/manualreport'
+      preLoaderRoute: typeof LfgIdManualreportRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tournament_/$num_/$table': {
       id: '/tournament_/$num_/$table'
       path: '/tournament/$num/$table'
@@ -1001,6 +1021,7 @@ const rootRouteChildren: RootRouteChildren = {
   RewardsIndexRoute: RewardsIndexRoute,
   StatsIndexRoute: StatsIndexRoute,
   LeadersOriginSlugRoute: LeadersOriginSlugRoute,
+  LfgIdManualreportRoute: LfgIdManualreportRoute,
   TournamentNumTableRoute: TournamentNumTableRoute,
   ApiPublicEmailOutboxDispatchRoute: ApiPublicEmailOutboxDispatchRoute,
   ApiPublicLfgAlertsDispatchRoute: ApiPublicLfgAlertsDispatchRoute,

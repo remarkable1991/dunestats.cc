@@ -1,8 +1,9 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
-import { SELECT_COLS, isMember, leagueKey, seatsOf, type LfgRow } from "@/lib/lfg-seats";
-import { isOverdueLeague, type OverdueReport } from "@/lib/lfg-overdue";
+import { SELECT_COLS, UNKNOWN_NAME, isMember, leagueKey, seatsOf, type LfgRow } from "@/lib/lfg-seats";
+import { resolveLobbyIdentities } from "@/lib/lfg-identities";
+import { findSeatByName, isOverdueLeague, type OverdueReport } from "@/lib/lfg-overdue";
 
 const MAX_BYTES = 8 * 1024 * 1024;
 
@@ -37,25 +38,36 @@ export const reportOverdueLeague = createServerFn({ method: "POST" })
     const row = lobby as LfgRow & { started_at: string | null };
     const staff = ((roles ?? []) as { role: string }[]).some((r) => r.role === "admin" || r.role === "lfg_admin");
     if (!row.is_league || row.status !== "started" || row.linked_game_id) throw new Error("This game no longer needs a report.");
-    const seats = seatsOf(row, {});
+    // Resolve Discord seats to their mapped names, exactly as the lobby page shows them.
+    const seatIds = [...new Set([...(row.player_ids ?? []), row.host_id].filter((x): x is string => !!x))];
+    let identities = resolveLobbyIdentities([], [], []);
+    if (seatIds.length) {
+      const { data: idMaps } = await db.from("player_discord_map").select("discord_user_id,player_key,display_name,discord_username").in("discord_user_id", seatIds);
+      const missing = seatIds.filter((id) => !(idMaps ?? []).some((m: any) => m.discord_user_id === id && m.player_key));
+      const { data: members } = missing.length
+        ? await db.from("discord_guild_members").select("discord_user_id,suggested_player_key,display_name,discord_username,global_name").in("discord_user_id", missing)
+        : { data: [] };
+      identities = resolveLobbyIdentities(seatIds, idMaps ?? [], members ?? []);
+    }
+    const seats = seatsOf(row, identities.names, identities.keys, identities.handles, identities.verified);
     const discordIds: string[] = (maps ?? []).map((m: any) => m.discord_user_id).filter(Boolean);
     const igns: string[] = [...new Set<string>([...(maps ?? []), ...(ratings ?? [])].map((m: any) => m.player_key).filter(Boolean))];
     const member = (discordIds.length ? discordIds : [null]).some((discordId) =>
       (igns.length ? igns : [null]).some((ign) => isMember(row, seats, { userId, discordId, ign })));
     const myName = igns[0] ?? profile?.username ?? "Player";
+    const mine = seats.find((s) => s.webUserId === userId || (s.discordId && discordIds.includes(s.discordId)) || igns.some((i) => leagueKey(i) === leagueKey(s.playerKey ?? s.name)));
 
     let playerName: string;
     let onBehalf = false;
-    if (staff && data.playerName && leagueKey(data.playerName) !== leagueKey(myName)) {
-      const seat = seats.find((s) => leagueKey(s.name) === leagueKey(data.playerName!) || (s.playerKey && leagueKey(s.playerKey) === leagueKey(data.playerName!)));
+    if (staff && data.playerName) {
+      const seat = findSeatByName(seats, data.playerName);
       if (!seat) throw new Error("That player is not seated in this lobby.");
       playerName = seat.name;
-      onBehalf = true;
+      onBehalf = seat !== mine;
     } else {
       if (!member) throw new Error("Only seated players can report this game.");
       if (!isOverdueLeague(row)) throw new Error("You can report this once the game is 3 hours old.");
-      const mine = seats.find((s) => s.webUserId === userId || (s.discordId && discordIds.includes(s.discordId)) || igns.some((i) => leagueKey(i) === leagueKey(s.playerKey ?? s.name)));
-      playerName = mine?.name ?? myName;
+      playerName = mine && mine.name !== UNKNOWN_NAME ? mine.name : myName;
     }
 
     if (data.action === "not_played") {

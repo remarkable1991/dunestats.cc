@@ -26,7 +26,7 @@ import { LeagueVoidPanel } from "@/components/LeagueVoid";
 import { CancelLobbyButton } from "@/components/CancelLobbyButton";
 import { ReopenLobbyButton } from "@/components/ReopenLobbyButton";
 import { LeaveLobbyButton } from "@/components/LeaveLobbyButton";
-import { OverdueReportForm, OverdueReportsList } from "@/components/OverdueLeague";
+import { OverdueReportsList } from "@/components/OverdueLeague";
 import { isOverdueLeague } from "@/lib/lfg-overdue";
 import { RemovedNotice } from "@/components/LfgSeatPrompts";
 import { CHAT_LABEL } from "@/lib/lfg-quick-chats";
@@ -315,20 +315,19 @@ function LobbyPage() {
       <RemovedNotice lobbyId={row.id} displayId={row.match_id ?? String(row.id)} seated={member} status={row.status} who={userId} />
       {row.is_league && (
         <div className="mb-4 space-y-3">
-          <OverdueReportsList lobbyId={row.id} seatCount={seats.length} />
+          {row.status === "started" && !row.linked_game_id && (isAdmin || (member && isOverdueLeague(row))) ? (
+            <OverdueReportsList lobbyId={row.id} seatCount={seats.length}>
+              <div className="flex flex-wrap items-center gap-3 border-t border-amber-500/30 pt-2">
+                <p className="min-w-0 flex-1">{isAdmin && !(member && isOverdueLeague(row)) ? "Admin: add a player's Game History or record that the game wasn't played." : "This game started over 3 hours ago without a result. Was it played?"}</p>
+                <Button asChild className="shrink-0">
+                  <Link to="/lfg/$id/manualreport" params={{ id: String(row.id) }}>Report this game</Link>
+                </Button>
+              </div>
+            </OverdueReportsList>
+          ) : (
+            <OverdueReportsList lobbyId={row.id} seatCount={seats.length} />
+          )}
           {row.linked_game_id && <LeagueVoidPanel lobbyId={row.id} roster={seats.map((s) => s.name)} canVote={member} />}
-          {row.status === "started" && !row.linked_game_id && member && isOverdueLeague(row) && (
-            <section aria-label="Was this game played?" className="rounded-lg border border-amber-500/40 p-3 space-y-2">
-              <h3 className="font-medium">This game started over 3 hours ago without a result. Was it played?</h3>
-              <OverdueReportForm lobbyId={row.id} format={row} />
-            </section>
-          )}
-          {row.status === "started" && !row.linked_game_id && isAdmin && (
-            <section aria-label="Admin: record a player's answer" className="rounded-lg border border-border p-3 space-y-2">
-              <h3 className="font-medium">Admin: record a player's answer (for example from Discord)</h3>
-              <OverdueReportForm lobbyId={row.id} format={row} seatNames={seats.map((s) => s.name)} onDone={() => void load()} />
-            </section>
-          )}
         </div>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">

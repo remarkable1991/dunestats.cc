@@ -66,3 +66,10 @@ export function prefillRows<T extends { placement: number; player_name: string; 
 export function completeStatsCount(stats: Map<string, OverdueStats>): number {
   return [...stats.values()].filter((s) => s.leader_name && s.points != null && s.placement != null).length;
 }
+
+/** The seat an admin picked, matched on the shown name or the player's key; unresolved seats never match. */
+export function findSeatByName<T extends { name: string; playerKey: string | null }>(seats: T[], name: string): T | undefined {
+  const k = norm(name);
+  if (!k || k === "unknown player name") return undefined;
+  return seats.find((s) => norm(s.name) === k || (!!s.playerKey && norm(s.playerKey) === k));
+}
