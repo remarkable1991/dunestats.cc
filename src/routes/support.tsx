@@ -75,7 +75,9 @@ export const Route = createFileRoute("/support")({
       { property: "og:description", content: "Direct your contribution toward prizes, site maintenance or developer appreciation, with privacy choices you control." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://dunestats.cc/support" },
     ],
+    links: [{ rel: "canonical", href: "https://dunestats.cc/support" }],
   }),
   component: SupportPage,
 });

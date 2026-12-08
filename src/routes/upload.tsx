@@ -51,7 +51,9 @@ export const Route = createFileRoute("/upload")({
       { property: "og:description", content: "Report your match, check every player, and avoid duplicate results before saving." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://dunestats.cc/upload" },
     ],
+    links: [{ rel: "canonical", href: "https://dunestats.cc/upload" }],
   }),
   component: UploadPage,
 });

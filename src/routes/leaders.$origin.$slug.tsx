@@ -45,7 +45,11 @@ export const Route = createFileRoute("/leaders/$origin/$slug")({
         { name: "description", content: desc },
         { property: "og:title", content: title },
         { property: "og:description", content: desc },
+        { property: "og:type", content: "website" },
+        { name: "twitter:card", content: "summary" },
+        { property: "og:url", content: `https://dunestats.cc/leaders/${params.origin}/${params.slug}` },
       ],
+      links: [{ rel: "canonical", href: `https://dunestats.cc/leaders/${params.origin}/${params.slug}` }],
     };
   },
   component: LeaderDetail,

@@ -19,7 +19,9 @@ export const Route = createFileRoute("/")({
       { property: "og:description", content: "Dune Imperium tournaments, player stats and competitive leaderboards." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { property: "og:url", content: "https://dunestats.cc/" },
     ],
+    links: [{ rel: "canonical", href: "https://dunestats.cc/" }],
   }),
   component: Index,
 });

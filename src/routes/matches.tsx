@@ -33,7 +33,9 @@ export const Route = createFileRoute("/matches")({
       { property: "og:description", content: "Explore recorded scorecards and check potential duplicate uploads." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://dunestats.cc/matches" },
     ],
+    links: [{ rel: "canonical", href: "https://dunestats.cc/matches" }],
   }),
   component: MatchesPage,
 });

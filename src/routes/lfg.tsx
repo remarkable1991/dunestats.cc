@@ -86,7 +86,9 @@ export const Route = createFileRoute("/lfg")({
       },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
+      { property: "og:url", content: "https://dunestats.cc/lfg" },
     ],
+    links: [{ rel: "canonical", href: "https://dunestats.cc/lfg" }],
   }),
   component: LfgPage,
 });

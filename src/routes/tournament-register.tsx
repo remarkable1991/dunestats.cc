@@ -84,7 +84,9 @@ export const Route = createFileRoute("/tournament-register")({
       { property: "og:description", content: "Sign up for the next Strategy Arena Dune Imperium tournament." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: "https://dunestats.cc/tournament-register" },
     ],
+    links: [{ rel: "canonical", href: "https://dunestats.cc/tournament-register" }],
   }),
   component: RegisterPage,
 });

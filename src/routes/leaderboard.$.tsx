@@ -34,7 +34,9 @@ export const Route = createFileRoute("/leaderboard/$")({
     { property: "og:description", content: "Explore Dune player rankings by ELO, games, wins and seasonal League rating gains and losses." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary" },
-  ] }),
+      { property: "og:url", content: `https://dunestats.cc/leaderboard/${params._splat || "league"}` },
+  ],
+    links: [{ rel: "canonical", href: `https://dunestats.cc/leaderboard/${params._splat || "league"}` }] }),
   component: Leaderboard,
 });
 

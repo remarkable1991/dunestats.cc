@@ -51,7 +51,11 @@ export const Route = createFileRoute("/match/$matchId")({
       { name: "description", content: `Dune Imperium match ${params.matchId} — results, leaders, and scores.` },
       { property: "og:title", content: `Match ${params.matchId}` },
       { property: "og:description", content: `Dune Imperium match ${params.matchId} — results, leaders, and scores.` },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
+      { property: "og:url", content: `https://dunestats.cc/match/${params.matchId}` },
     ],
+    links: [{ rel: "canonical", href: `https://dunestats.cc/match/${params.matchId}` }],
   }),
   component: MatchDetailsPage,
 });

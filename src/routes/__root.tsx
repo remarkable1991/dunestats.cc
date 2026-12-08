@@ -93,7 +93,6 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { property: "og:description", content: "Where great minds compete. Dune Imperium tournaments, stats and leaderboards all in one place!" },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
-      { name: "twitter:site", content: "@Lovable" },
       { name: "twitter:title", content: "Strategy Arena — Dune Imperium ELO" },
       { name: "twitter:description", content: "Where great minds compete. Dune Imperium tournaments, stats and leaderboards all in one place!" },
       { property: "og:image", content: "https://storage.googleapis.com/gpt-engineer-file-uploads/sCTnIQjXKQN7y7KIi38nQhzNp6b2/social-images/social-1782411561290-1.webp" },
