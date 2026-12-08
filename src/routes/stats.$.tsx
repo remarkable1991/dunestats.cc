@@ -10,7 +10,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { GAME_VERSIONS, type GameVersion } from "@/lib/game-version";
+import { GAME_VERSIONS, versionLabel, type GameVersion } from "@/lib/game-version";
 import { LEADERS, classifyLeader } from "@/lib/leaders";
 import { influenceEfficiency, FACTION_KEYS, FACTION_ALLIANCE_KEYS, FACTION_LEVEL_KEYS, type FactionKey } from "@/lib/match-telemetry";
 import { BarChart3, ArrowUp, ArrowDown, ArrowUpDown, UserCheck, FlaskConical, HelpCircle, Users, Crown, Timer, Landmark, Swords } from "lucide-react";
@@ -133,8 +133,8 @@ export const Route = createFileRoute("/stats/$")({
   head: ({ params }) => {
     const { mode, advView, version } = parseStatsPath(params._splat);
     const label = mode === "basic" ? "Leader stats" : advView === "meta" ? "General meta" : "Advanced leader stats";
-    const title = `${label} (${version}) · Dune Stats`;
-    const description = `Dune Imperium ${label.toLowerCase()} for ${version} games: picks, win rates, top-two finishes and average points.`;
+    const title = `Dune: Imperium ${label.toLowerCase()} & win rates (${versionLabel(version)}) · Dune Stats`;
+    const description = `Dune: Imperium Digital ${label.toLowerCase()} for ${versionLabel(version)} games: picks, win rates, top-two finishes and average points.`;
     return { meta: [
       { title }, { name: "description", content: description },
       { property: "og:title", content: title }, { property: "og:description", content: description },
@@ -938,7 +938,7 @@ function StatsPage() {
       <div className="container mx-auto px-4 py-10">
         <div className="flex items-center gap-3 mb-2">
           <BarChart3 className="size-7 text-sand" />
-          <h1 className="font-display text-3xl">Leader stats</h1>
+          <h1 className="font-display text-3xl">Dune: Imperium leader stats</h1>
           <div className="ml-auto inline-flex rounded-full border border-border/60 bg-card/60 p-0.5">
             {([
               { v: false, label: "All matches" },

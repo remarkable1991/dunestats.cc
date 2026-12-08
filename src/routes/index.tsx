@@ -13,10 +13,10 @@ import { Fragment } from "react";
 export const Route = createFileRoute("/")({
   head: () => ({
     meta: [
-      { title: "Strategy Arena — Dune Imperium ELO" },
-      { name: "description", content: "Where great minds compete. Dune Imperium tournaments, stats and leaderboards all in one place!" },
-      { property: "og:title", content: "Strategy Arena — Dune Imperium ELO" },
-      { property: "og:description", content: "Dune Imperium tournaments, player stats and competitive leaderboards." },
+      { title: "Dune: Imperium Digital stats, leaders & ELO · Strategy Arena" },
+      { name: "description", content: "Community hub for Dune: Imperium Digital: leader stats and win rates, ELO leaderboards, League lobbies, match history and tournaments." },
+      { property: "og:title", content: "Dune: Imperium Digital stats, leaders & ELO · Strategy Arena" },
+      { property: "og:description", content: "Leader stats, ELO leaderboards, League lobbies and tournaments for Dune: Imperium Digital." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { property: "og:url", content: "https://dunestats.cc/" },

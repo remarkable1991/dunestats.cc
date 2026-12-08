@@ -35,9 +35,9 @@ import { ImagePlus, Upload, X } from "lucide-react";
 export const Route = createFileRoute("/leaders/$origin/$slug")({
   head: ({ params }) => {
     const leader = findLeader(params.origin, params.slug);
-    const title = leader ? `${leader.name} · Leader stats` : "Leader · Strategy Arena";
+    const title = leader ? `${leader.name} · Dune: Imperium leader stats & win rate` : "Leader · Strategy Arena";
     const desc = leader
-      ? `Placement, win rate and pick rate for ${leader.name} in Dune Imperium.`
+      ? `${leader.name} (${ORIGIN_LABEL[leader.origin]}) in Dune: Imperium Digital: win rate, pick rate and placements from community games.`
       : "Detailed leader stats.";
     return {
       meta: [
