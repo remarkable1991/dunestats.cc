@@ -32,7 +32,7 @@ import { parseScreenshot, saveGame } from "@/lib/games.functions";
 import { submitMatch } from "@/lib/match-submit";
 import { normalizeNames } from "@/lib/name-normalize";
 import { detectExpansions } from "@/lib/leaders";
-import { translateLeader, leadersForMode } from "@/lib/leader-translate";
+import { translateLeader, leadersForMode, UNKNOWN_LEADER, leaderForSave } from "@/lib/leader-translate";
 import { snapToRosterNames, reorderLobbyRows } from "@/lib/lobby-manual-result";
 import { SelectGroup, SelectLabel } from "@/components/ui/select";
 import { useChampions, isChampion } from "@/lib/champions";
@@ -920,7 +920,7 @@ function CurrentTournament({
         rows: snapToRosterNames(parsedRows, rosterFor(round, tableId)).map((r) => ({
           placement: r.placement,
           player_name: r.player_name,
-          leader_name: r.leader_name || null,
+          leader_name: leaderForSave(r.leader_name) || null,
           points: r.points,
         })),
         tournament: { num: tournamentNum, round, table: tableId },
@@ -1627,6 +1627,7 @@ function CurrentTournament({
                             <Select value={r.leader_name || undefined} onValueChange={(v) => updateParsed(i, { leader_name: v })}>
                               <SelectTrigger aria-label={`Player ${i + 1} leader`}><SelectValue placeholder="Leader" /></SelectTrigger>
                               <SelectContent>
+                                <SelectGroup><SelectLabel>Not sure</SelectLabel><SelectItem value={UNKNOWN_LEADER}>{UNKNOWN_LEADER} (not counted in leader stats)</SelectItem></SelectGroup>
                                 {([["This mode", modeLeaders.preferred], ["Other leaders", modeLeaders.others]] as const).map(([label, list]) => list.length > 0 && (
                                   <SelectGroup key={label}><SelectLabel>{label}</SelectLabel>
                                     {list.map((l) => <SelectItem key={l} value={l} disabled={arr.some((o, j) => j !== i && o.leader_name === l)}>{l}</SelectItem>)}
