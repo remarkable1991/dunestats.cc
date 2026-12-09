@@ -41,10 +41,11 @@
 - Stats format shortcuts derive settings from public League presets and apply one atomic URL update; selection is inferred from those settings so manual edits cannot leave a stale shortcut, and League membership remains independent.
 - Season-end events reuse tournament registration with season metadata and a season-based public URL; an ownership-aware database trigger enforces seasonal game eligibility on every write, while a shared cached public query supplies verified prize totals without exposing donor records.
 - Global function authentication uses attachBrowserAuth, which reads sessions only in the browser; public server-side loaders must not touch localStorage.
-- Tournament activity: shared user-keyed query + pure classifier; `tournament_matches` seats are authoritative over schedule rosters.
+- Tournament activity: shared user-keyed query + pure classifier; `tournament_matches` seats beat schedule rosters.
 - Per-player availability links (/availability/$token) use HMAC tokens signed server-side from the service secret and minted only by admins; the token locks tournament and player, bypasses registration open/closed, and only replaces availability in registrations and seats.
-- Recruiter prize eligibility: per-edition `recruiter_exclusions`; excluded players stay listed, no prize rank.
-- Presence: own-row `touch_presence` heartbeat; thresholds in `lib/presence.ts`.
-- League void votes: service-only `*_for(p_uid)` RPCs derive the seat; advisory only.
+- Recruiter prizes: per-edition `recruiter_exclusions`; excluded stay listed, unranked.
+- Presence thresholds: `lib/presence.ts`.
+- League void votes: `*_for(p_uid)` RPCs derive the seat; advisory.
 - Overdue League: `/lfg/$id/manualreport` is the sole Game History paste target; server verifies seat/LFG admin; Game History locks "not played" (`lfg_cancel_sp_plan`); stats only prefill.
-- "Unknown leader" is a UI sentinel saved as NULL via `leaderForSave`.
+- "Unknown leader": UI sentinel, NULL via `leaderForSave`.
+- Match name fixes: `admin_rename_match_player` moves recorded Elo/League/SP; no recalculation.

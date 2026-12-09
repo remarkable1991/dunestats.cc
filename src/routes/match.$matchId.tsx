@@ -26,6 +26,7 @@ import { applyFirstPlayer, telemetryPayload, influenceEfficiency, type FactionKe
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Info } from "lucide-react";
 import { CANONICAL_LEADERS } from "@/lib/leader-translate";
+import { RenameMatchPlayerDialog } from "@/components/RenameMatchPlayerDialog";
 import { ReportIssueDialog } from "@/components/ReportIssueDialog";
 import { LeagueVoidPanel } from "@/components/LeagueVoid";
 import { LeagueRankMovement } from "@/components/LeagueRankMovement";
@@ -147,7 +148,7 @@ function MatchDetailsPage() {
   const [leaverBusy, setLeaverBusy] = useState<string | null>(null);
 
   const titles = usePlayerTitles();
-  const { isContentCreator } = useRoles();
+  const { isContentCreator, isAdmin } = useRoles();
   const [revealed, setRevealed] = useState(false);
   const { showAll: showAllTracks, setShowAll: setShowAllTracks } = useShowAllRatingTracks();
   const [league, setLeague] = useState<{ season: number | null; deltas: Record<string, number>; totals: Record<string, number>; ranks: Record<string, LeagueRankSnapshot> }>({ season: null, deltas: {}, totals: {}, ranks: {} });
@@ -573,6 +574,13 @@ function MatchDetailsPage() {
             )}
             {canEdit && (
               <EditMatchDialog game={game} isStaff={isMatchStaff} onSaved={() => setReloadKey((k) => k + 1)} />
+            )}
+            {isAdmin && !game.tournament_num && (
+              <RenameMatchPlayerDialog
+                gameId={game.id}
+                players={game.game_results.map((r) => r.player_name)}
+                onRenamed={() => setReloadKey((k) => k + 1)}
+              />
             )}
           </div>
         </div>
