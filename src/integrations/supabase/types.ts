@@ -2430,6 +2430,16 @@ export type Database = {
         Args: { p_actor: string; p_lobby_id: number }
         Returns: Json
       }
+      admin_rename_match_player: {
+        Args: {
+          p_actor: string
+          p_game_id: string
+          p_new_name: string
+          p_old_name: string
+          p_save_alias: boolean
+        }
+        Returns: Json
+      }
       admin_rename_tournament_player: {
         Args: {
           p_new_name: string
