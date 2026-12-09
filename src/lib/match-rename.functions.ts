@@ -9,11 +9,12 @@ export type RenameMatchPlayerResult = {
   spelling_only: boolean;
   league_moved: number;
   sp_moved: number;
+  recalculated?: number;
 };
 
 /**
  * Main-admin correction of one wrong player name on one match. The database
- * RPC moves that match's recorded Elo, League delta and result SP atomically.
+ * RPC moves result SP and recomputes all table rating contributions atomically.
  */
 export const renameMatchPlayer = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -29,7 +30,7 @@ export const renameMatchPlayer = createServerFn({ method: "POST" })
     const { data: admin, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
     if (error || !admin) throw new Error("Main admins only");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data: result, error: e } = await (supabaseAdmin as any).rpc("admin_rename_match_player", {
+    const { data: result, error: e } = await supabaseAdmin.rpc("admin_rename_match_player", {
       p_game_id: data.gameId,
       p_old_name: data.oldName,
       p_new_name: data.newName,
@@ -37,5 +38,25 @@ export const renameMatchPlayer = createServerFn({ method: "POST" })
       p_actor: context.userId,
     });
     if (e) throw new Error(e.message);
-    return result as RenameMatchPlayerResult;
+    return result as unknown as RenameMatchPlayerResult;
+  });
+
+export type RecalculateMatchRatingsResult = {
+  ok: boolean;
+  changes: { track: string; player: string; old: number; new: number }[];
+};
+
+export const recalculateMatchRatings = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ gameId: z.uuid() }))
+  .handler(async ({ data, context }): Promise<RecalculateMatchRatingsResult> => {
+    const { data: admin, error } = await context.supabase.rpc("has_role", { _user_id: context.userId, _role: "admin" });
+    if (error || !admin) throw new Error("Main admins only");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data: result, error: rpcError } = await supabaseAdmin.rpc("admin_recalculate_match_ratings", {
+      p_game_id: data.gameId,
+      p_actor: context.userId,
+    });
+    if (rpcError) throw new Error(rpcError.message);
+    return result as unknown as RecalculateMatchRatingsResult;
   });

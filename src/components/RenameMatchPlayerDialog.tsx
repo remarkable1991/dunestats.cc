@@ -66,7 +66,7 @@ export function RenameMatchPlayerDialog({
       toast.success(
         r.spelling_only
           ? `Spelling changed to ${r.new_name}.`
-          : `${r.old_name} is now ${r.new_name}. Ratings${r.league_moved ? ", League rating" : ""}${r.sp_moved ? ` and ${r.sp_moved} SP` : ""} moved.`,
+          : `${r.old_name} is now ${r.new_name}. All players’ match ratings recalculated${r.sp_moved ? `; ${r.sp_moved} SP moved` : ""}.`,
       );
       setOpen(false);
       onRenamed();
@@ -98,8 +98,8 @@ export function RenameMatchPlayerDialog({
         <DialogHeader>
           <DialogTitle className="font-display">Rename a player in this match</DialogTitle>
           <DialogDescription>
-            Use this when a name was misread. The rating change, League rating change and SP from this match move to the
-            correct player exactly as recorded; they are not recalculated.
+            Use this when a name was misread. SP moves to the correct player, and all players’ match Elo changes are
+            recalculated using their pre-match ratings. Later matches stay unchanged.
           </DialogDescription>
         </DialogHeader>
 
@@ -168,7 +168,7 @@ export function RenameMatchPlayerDialog({
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setOpen(false)} disabled={busy}>Cancel</Button>
             <Button onClick={() => void submit()} disabled={!ready || busy}>
-              {busy && <Loader2 className="size-4 animate-spin" />} Rename and move stats
+              {busy && <Loader2 className="size-4 animate-spin" />} Rename and recalculate
             </Button>
           </div>
         </div>

@@ -48,4 +48,4 @@
 - League void votes: `*_for(p_uid)` RPCs derive the seat; advisory.
 - Overdue League: `/lfg/$id/manualreport` is the sole Game History paste target; server verifies seat/LFG admin; Game History locks "not played" (`lfg_cancel_sp_plan`); stats only prefill.
 - "Unknown leader": UI sentinel, NULL via `leaderForSave`.
-- Match name fixes: `admin_rename_match_player` moves recorded Elo/League/SP; no recalculation.
+- Match fixes/recalculation: atomic main-admin RPCs rebuild pre-match Elo from deltas; later games unchanged.

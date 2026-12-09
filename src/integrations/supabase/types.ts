@@ -2430,6 +2430,10 @@ export type Database = {
         Args: { p_actor: string; p_lobby_id: number }
         Returns: Json
       }
+      admin_recalculate_match_ratings: {
+        Args: { p_actor: string; p_game_id: string }
+        Returns: Json
+      }
       admin_rename_match_player: {
         Args: {
           p_actor: string

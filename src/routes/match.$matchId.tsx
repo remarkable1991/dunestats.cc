@@ -27,6 +27,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Info } from "lucide-react";
 import { CANONICAL_LEADERS } from "@/lib/leader-translate";
 import { RenameMatchPlayerDialog } from "@/components/RenameMatchPlayerDialog";
+import { RecalculateMatchRatingsDialog } from "@/components/RecalculateMatchRatingsDialog";
 import { ReportIssueDialog } from "@/components/ReportIssueDialog";
 import { LeagueVoidPanel } from "@/components/LeagueVoid";
 import { LeagueRankMovement } from "@/components/LeagueRankMovement";
@@ -581,6 +582,9 @@ function MatchDetailsPage() {
                 players={game.game_results.map((r) => r.player_name)}
                 onRenamed={() => setReloadKey((k) => k + 1)}
               />
+            )}
+            {isAdmin && (
+              <RecalculateMatchRatingsDialog gameId={game.id} onRecalculated={() => setReloadKey((k) => k + 1)} />
             )}
           </div>
         </div>

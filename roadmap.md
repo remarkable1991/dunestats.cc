@@ -1,5 +1,12 @@
 # Match-linking and uploader fixes
 
+# Match rating corrections
+
+- [x] Correct SANDWORM-LASGUN-6094 using the renamed player’s true pre-match ratings across all three tracks.
+- [x] Recalculate automatically during future admin player renames, atomically with identity/SP transfers.
+- [ ] Add an admin recalculation control with correction details.
+- [ ] Verify exact corrected deltas, repeat-run safety, permissions and the match display.
+
 - [x] Clear lobby links and restore waiting-for-result state when a match is deleted; clean existing stale links.
 - [x] Resolve uploaders through claimed ratings, Discord mappings, then account profiles.
 - [x] Require an explicit League lobby confirmation or “None of these” before submitting ambiguous uploads.
