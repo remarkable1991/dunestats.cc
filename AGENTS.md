@@ -49,4 +49,4 @@
 - Overdue League: `/lfg/$id/manualreport` is the sole Game History paste target; server verifies seat/LFG admin; Game History locks "not played" (`lfg_cancel_sp_plan`); stats only prefill.
 - "Unknown leader": UI sentinel, NULL via `leaderForSave`.
 - Match fixes/recalculation: atomic main-admin RPCs rebuild pre-match Elo from deltas; later games unchanged.
-- League format info: pure `lib/league-formats.ts` for `/formats` and Stats; `/formats` reads via a publishable-key server fn (SSR has no browser client).
+- Format info: `lib/league-formats.ts`; `/formats` reads via server fn.
