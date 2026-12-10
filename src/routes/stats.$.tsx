@@ -41,7 +41,9 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
-import { statsFormats, statsFormatSearch, selectedStatsFormat, type StatsFormat, type StatsFormatPreset } from "@/lib/stats-formats";
+import { statsFormats, statsFormatSearch, selectedStatsFormat, type StatsFormat } from "@/lib/stats-formats";
+import { leagueFormatInfos, type LeagueFormatInfo, type LeagueFormatRow } from "@/lib/league-formats";
+import { LeagueFormatSummary } from "@/components/LeagueFormatSummary";
 
 type TriState = "any" | "true" | "false";
 
@@ -74,6 +76,7 @@ function TriSelect({ label, value, onChange }: { label: string; value: TriState;
 function FilterBar(props: {
   version: GameVersion;
   formats: StatsFormat[]; selectedFormat: string; onFormatChange: (key: string) => void;
+  formatInfo: LeagueFormatInfo | null;
   fImmortality: TriState; setFImmortality: (v: TriState) => void;
   fEpic: TriState; setFEpic: (v: TriState) => void;
   fRiseOfIx: TriState; setFRiseOfIx: (v: TriState) => void;
@@ -91,7 +94,9 @@ function FilterBar(props: {
             <ToggleGroupItem key={format.key} value={format.key} className="text-xs data-[state=on]:bg-sand data-[state=on]:text-sand-foreground">{format.label}</ToggleGroupItem>
           ))}
         </ToggleGroup>
+        <Link to="/formats" className="text-xs text-primary hover:underline">Format schedule</Link>
       </div>
+      {props.formatInfo && <div className="mb-3"><LeagueFormatSummary info={props.formatInfo} /></div>}
     <div className="flex flex-wrap items-center gap-4 mb-4 p-3 rounded-md border border-border/60 bg-card/40">
       <TriSelect label="Immortality" value={props.fImmortality} onChange={props.setFImmortality} />
       {version === "ix" && (
@@ -236,7 +241,7 @@ function toneClass(personal: number | null, global: number, epsilon = 0.0001) {
 function StatsPage() {
   const navigate = useNavigate();
   const [allRows, setRows] = useState<Row[]>([]);
-  const [formatPresets, setFormatPresets] = useState<StatsFormatPreset[]>([]);
+  const [formatPresets, setFormatPresets] = useState<LeagueFormatRow[]>([]);
   const formats = useMemo(() => statsFormats(formatPresets), [formatPresets]);
   const { leagueOnly, setLeagueOnly } = useLeagueOnlyView();
   const rows = useMemo(() => (leagueOnly ? allRows.filter((r) => r.games?.is_league) : allRows), [allRows, leagueOnly]);
@@ -263,6 +268,10 @@ function StatsPage() {
   const [fLeader, setFLeader] = useSearchState<string>("leader", "any");
   const [fPlayer, setFPlayer] = useSearchState<string>("player", "");
   const selectedFormat = selectedStatsFormat(formats, { version, immortality: fImmortality, riseOfIx: fRiseOfIx, baseLeaders: fBaseLeaders, epic: fEpic });
+  const formatInfo = useMemo(
+    () => leagueFormatInfos(formatPresets, [], Date.now()).find((info) => String(info.id) === selectedFormat) ?? null,
+    [formatPresets, selectedFormat],
+  );
   const applyFormat = (key: string) => {
     const format = formats.find((item) => item.key === key) ?? null;
     if (key !== "all" && !format) return;
@@ -329,7 +338,7 @@ function StatsPage() {
 
   useEffect(() => {
     setLoading(true);
-    void supabase.from("league_presets").select("id, name, board_type, start_date, expansions")
+    void supabase.from("league_presets").select("id, name, board_type, start_date, end_date, expansions, modules, mode, url")
       .order("start_date", { ascending: true })
       .then(({ data, error }) => {
         if (!error && data) setFormatPresets(data);
@@ -1008,6 +1017,7 @@ function StatsPage() {
               <FilterBar
                 version={version}
                 formats={formats} selectedFormat={selectedFormat} onFormatChange={applyFormat}
+                formatInfo={formatInfo}
                 fImmortality={fImmortality} setFImmortality={setFImmortality}
                 fEpic={fEpic} setFEpic={setFEpic}
                 fRiseOfIx={fRiseOfIx} setFRiseOfIx={setFRiseOfIx}

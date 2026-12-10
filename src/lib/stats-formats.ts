@@ -26,9 +26,13 @@ export function statsFormats(presets: readonly StatsFormatPreset[]): StatsFormat
       const season = leaguePresetSeason(preset.name);
       const part = preset.name.match(/\b(?:Part|Format)\s+(\d+)\b/i)?.[1];
       const board = preset.board_type.trim().toLowerCase();
-      const version = board === "uprising" ? "uprising" : /^(rise of ix|ix)$/.test(board) ? "ix" : /^(base|dune imperium)$/.test(board) ? "base" : null;
-      if (season === null || !part || !version) return [];
       const expansions = (preset.expansions ?? []).join(" ").toLowerCase();
+      // Base-board games with Rise of Ix are recorded under the Rise of Ix stats version.
+      const version = board === "uprising" ? "uprising"
+        : /^(rise of ix|ix)$/.test(board) ? "ix"
+        : /^(base|base game|dune imperium)$/.test(board) ? (/rise of ix/.test(expansions) ? "ix" : "base")
+        : null;
+      if (season === null || !part || !version) return [];
       return [{
         key: String(preset.id),
         label: `S${season} Format ${part}`,

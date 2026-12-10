@@ -40,3 +40,10 @@
 - [x] Add a shareable Potential duplicates filter and comparison badges to /matches.
 - [x] Pass 220 tests, typecheck, verify the live filter and real-data lookup, and visually check both warning dialogs.
 - [ ] Verify a real signed-in submit/delete — blocked because this user-managed Supabase project cannot supply a browser test session.
+
+# League format overview
+
+- [x] Rename the upcoming preset to Season 1 Part 3 and end Part 2 when it starts.
+- [x] Give the base board + Rise of Ix format a Stats shortcut, and show format details when a shortcut is selected.
+- [x] Add the `/formats` schedule page with dates, settings and leader pools; five format tests pass and the page is checked on desktop and phone width.
+- [ ] Add banner artwork for Season 1 Part 3 — waiting on the image from the user.

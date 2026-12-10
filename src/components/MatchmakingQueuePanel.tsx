@@ -223,6 +223,7 @@ export function MatchmakingQueuePanel({ userId, myIgn }: { userId: string | null
         {preset ? <FormatLine label="Now" p={preset} /> : <p className="text-xs text-muted-foreground">No active league format</p>}
         {preset?.url && <FormatImage url={preset.url} label={`${preset.name} format`} />}
         {nextPreset && <FormatLine label="Next" p={nextPreset} />}
+        <Link to="/formats" className="inline-block text-xs text-primary hover:underline">All formats and dates</Link>
       </div>
       {lobbyError && <p className="text-sm text-destructive">{lobbyError}</p>}
       {!myIgn && <p className="text-sm text-destructive">Claim your in-game name first to join a queue.</p>}

@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as ClaimRouteImport } from './routes/claim'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
+import { Route as FormatsRouteImport } from './routes/formats'
 import { Route as LfgRouteImport } from './routes/lfg'
 import { Route as MatchesRouteImport } from './routes/matches'
 import { Route as PrivacyRouteImport } from './routes/privacy'
@@ -75,6 +76,11 @@ const ClaimRoute = ClaimRouteImport.update({
 const ForgotPasswordRoute = ForgotPasswordRouteImport.update({
   id: '/forgot-password',
   path: '/forgot-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FormatsRoute = FormatsRouteImport.update({
+  id: '/formats',
+  path: '/formats',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LfgRoute = LfgRouteImport.update({
@@ -300,6 +306,7 @@ export interface FileRoutesByFullPath {
   '/auth': typeof AuthRoute
   '/claim': typeof ClaimRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/formats': typeof FormatsRoute
   '/lfg': typeof LfgRoute
   '/matches': typeof MatchesRoute
   '/privacy': typeof PrivacyRoute
@@ -349,6 +356,7 @@ export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/claim': typeof ClaimRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/formats': typeof FormatsRoute
   '/lfg': typeof LfgRoute
   '/matches': typeof MatchesRoute
   '/privacy': typeof PrivacyRoute
@@ -399,6 +407,7 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/claim': typeof ClaimRoute
   '/forgot-password': typeof ForgotPasswordRoute
+  '/formats': typeof FormatsRoute
   '/lfg': typeof LfgRoute
   '/matches': typeof MatchesRoute
   '/privacy': typeof PrivacyRoute
@@ -450,6 +459,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/claim'
     | '/forgot-password'
+    | '/formats'
     | '/lfg'
     | '/matches'
     | '/privacy'
@@ -499,6 +509,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/claim'
     | '/forgot-password'
+    | '/formats'
     | '/lfg'
     | '/matches'
     | '/privacy'
@@ -548,6 +559,7 @@ export interface FileRouteTypes {
     | '/auth'
     | '/claim'
     | '/forgot-password'
+    | '/formats'
     | '/lfg'
     | '/matches'
     | '/privacy'
@@ -598,6 +610,7 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   ClaimRoute: typeof ClaimRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
+  FormatsRoute: typeof FormatsRoute
   LfgRoute: typeof LfgRoute
   MatchesRoute: typeof MatchesRoute
   PrivacyRoute: typeof PrivacyRoute
@@ -671,6 +684,13 @@ declare module '@tanstack/react-router' {
       path: '/forgot-password'
       fullPath: '/forgot-password'
       preLoaderRoute: typeof ForgotPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/formats': {
+      id: '/formats'
+      path: '/formats'
+      fullPath: '/formats'
+      preLoaderRoute: typeof FormatsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/lfg': {
@@ -982,6 +1002,7 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   ClaimRoute: ClaimRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,
+  FormatsRoute: FormatsRoute,
   LfgRoute: LfgRoute,
   MatchesRoute: MatchesRoute,
   PrivacyRoute: PrivacyRoute,
