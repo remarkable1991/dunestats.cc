@@ -47,3 +47,10 @@
 - [x] Give the base board + Rise of Ix format a Stats shortcut, and show format details when a shortcut is selected.
 - [x] Add the `/formats` schedule page with dates, settings and leader pools; five format tests pass and the page is checked on desktop and phone width.
 - [ ] Add banner artwork for Season 1 Part 3 — waiting on the image from the user.
+
+# League format by start time
+
+- [x] Lock a League lobby's format to the format active when it starts (checked with a rolled-back database test).
+- [x] Count League games in Stats format shortcuts by start time; eleven rule tests pass.
+- [x] Add /admin/formats to add and edit formats and upload the format image.
+- [ ] Verify saving and image upload while signed in as an admin — blocked because the user-managed Supabase project cannot supply a browser test session.

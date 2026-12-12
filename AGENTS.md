@@ -50,3 +50,4 @@
 - "Unknown leader": UI sentinel, NULL via `leaderForSave`.
 - Match fixes/recalculation: atomic main-admin RPCs rebuild pre-match Elo from deltas; later games unchanged.
 - Format info: `lib/league-formats.ts`; `/formats` reads via server fn.
+- League format by start: DB trigger `lfg_league_format_at_start` snaps lobby format at `started_at`; Stats windows League rows via `leagueGameStart`/`inFormatWindow`; `/admin/formats` writes through `saveLeagueFormat` (admin/LFG admin, no overlaps).
