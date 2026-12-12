@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { FormatImage } from "@/components/FormatImage";
 
-/** Shows the League preset artwork that was active when the lobby was created (or now). */
+/** Shows the League format image that was active when the game started; pass the creation time until it has. */
 export function LeagueFormatImage({ at }: { at?: string | null }) {
   const [preset, setPreset] = useState<{ name: string; url: string } | null>(null);
   useEffect(() => {

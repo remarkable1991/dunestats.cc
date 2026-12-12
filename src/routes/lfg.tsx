@@ -355,6 +355,7 @@ function LfgPage() {
           </div>
           <div className="flex flex-wrap gap-2">
           {isLfgAdmin && <Button variant="outline" asChild><Link to="/admin/lfg-history"><Clock className="size-4" />Match & Lobby History</Link></Button>}
+          {isLfgAdmin && <Button variant="outline" asChild><Link to="/admin/formats"><Settings className="size-4" />League formats</Link></Button>}
           <LfgNotificationDashboard userId={userId} />
           <Button onClick={() => setCasualNoticeOpen(true)} className="gap-2">
             <Plus className="size-4" />

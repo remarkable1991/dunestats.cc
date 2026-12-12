@@ -29,6 +29,7 @@ import { Route as TournamentRegisterRouteImport } from './routes/tournament-regi
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as UploadRouteImport } from './routes/upload'
 import { Route as AdminDonationsRouteImport } from './routes/admin/donations'
+import { Route as AdminFormatsRouteImport } from './routes/admin/formats'
 import { Route as AdminLfgHistoryRouteImport } from './routes/admin/lfg-history'
 import { Route as AdminMatchApprovalsRouteImport } from './routes/admin/match-approvals'
 import { Route as AdminMatchmakingRouteImport } from './routes/admin/matchmaking'
@@ -156,6 +157,11 @@ const UploadRoute = UploadRouteImport.update({
 const AdminDonationsRoute = AdminDonationsRouteImport.update({
   id: '/admin/donations',
   path: '/admin/donations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AdminFormatsRoute = AdminFormatsRouteImport.update({
+  id: '/admin/formats',
+  path: '/admin/formats',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminLfgHistoryRoute = AdminLfgHistoryRouteImport.update({
@@ -322,6 +328,7 @@ export interface FileRoutesByFullPath {
   '/unsubscribe': typeof UnsubscribeRoute
   '/upload': typeof UploadRoute
   '/admin/donations': typeof AdminDonationsRoute
+  '/admin/formats': typeof AdminFormatsRoute
   '/admin/lfg-history': typeof AdminLfgHistoryRoute
   '/admin/match-approvals': typeof AdminMatchApprovalsRoute
   '/admin/matchmaking': typeof AdminMatchmakingRoute
@@ -372,6 +379,7 @@ export interface FileRoutesByTo {
   '/unsubscribe': typeof UnsubscribeRoute
   '/upload': typeof UploadRoute
   '/admin/donations': typeof AdminDonationsRoute
+  '/admin/formats': typeof AdminFormatsRoute
   '/admin/lfg-history': typeof AdminLfgHistoryRoute
   '/admin/match-approvals': typeof AdminMatchApprovalsRoute
   '/admin/matchmaking': typeof AdminMatchmakingRoute
@@ -423,6 +431,7 @@ export interface FileRoutesById {
   '/unsubscribe': typeof UnsubscribeRoute
   '/upload': typeof UploadRoute
   '/admin/donations': typeof AdminDonationsRoute
+  '/admin/formats': typeof AdminFormatsRoute
   '/admin/lfg-history': typeof AdminLfgHistoryRoute
   '/admin/match-approvals': typeof AdminMatchApprovalsRoute
   '/admin/matchmaking': typeof AdminMatchmakingRoute
@@ -475,6 +484,7 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/upload'
     | '/admin/donations'
+    | '/admin/formats'
     | '/admin/lfg-history'
     | '/admin/match-approvals'
     | '/admin/matchmaking'
@@ -525,6 +535,7 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/upload'
     | '/admin/donations'
+    | '/admin/formats'
     | '/admin/lfg-history'
     | '/admin/match-approvals'
     | '/admin/matchmaking'
@@ -575,6 +586,7 @@ export interface FileRouteTypes {
     | '/unsubscribe'
     | '/upload'
     | '/admin/donations'
+    | '/admin/formats'
     | '/admin/lfg-history'
     | '/admin/match-approvals'
     | '/admin/matchmaking'
@@ -626,6 +638,7 @@ export interface RootRouteChildren {
   UnsubscribeRoute: typeof UnsubscribeRoute
   UploadRoute: typeof UploadRoute
   AdminDonationsRoute: typeof AdminDonationsRoute
+  AdminFormatsRoute: typeof AdminFormatsRoute
   AdminLfgHistoryRoute: typeof AdminLfgHistoryRoute
   AdminMatchApprovalsRoute: typeof AdminMatchApprovalsRoute
   AdminMatchmakingRoute: typeof AdminMatchmakingRoute
@@ -796,6 +809,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/donations'
       fullPath: '/admin/donations'
       preLoaderRoute: typeof AdminDonationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/admin/formats': {
+      id: '/admin/formats'
+      path: '/admin/formats'
+      fullPath: '/admin/formats'
+      preLoaderRoute: typeof AdminFormatsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/lfg-history': {
@@ -1018,6 +1038,7 @@ const rootRouteChildren: RootRouteChildren = {
   UnsubscribeRoute: UnsubscribeRoute,
   UploadRoute: UploadRoute,
   AdminDonationsRoute: AdminDonationsRoute,
+  AdminFormatsRoute: AdminFormatsRoute,
   AdminLfgHistoryRoute: AdminLfgHistoryRoute,
   AdminMatchApprovalsRoute: AdminMatchApprovalsRoute,
   AdminMatchmakingRoute: AdminMatchmakingRoute,

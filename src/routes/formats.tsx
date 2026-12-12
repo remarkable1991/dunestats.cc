@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { FormatImage } from "@/components/FormatImage";
 import { formatStatusText } from "@/components/LeagueFormatSummary";
+import { useRoles } from "@/hooks/use-roles";
 import { getLeagueFormats } from "@/lib/league-formats.functions";
 import { formatUtcDay, leagueFormatInfos, type LeagueFormatInfo, type LeaderGroup } from "@/lib/league-formats";
 import { leaderRouteFor } from "@/lib/leader-slug";
@@ -108,6 +109,7 @@ function FormatCard({ info }: { info: LeagueFormatInfo }) {
 
 function FormatsPage() {
   const { data } = useSuspenseQuery(formatsQuery);
+  const roles = useRoles();
   // The first render uses the load time on both server and browser; the clock then refreshes it.
   const [now, setNow] = useState(data.loadedAt);
   useEffect(() => { setNow(Date.now()); }, []);
@@ -119,7 +121,10 @@ function FormatsPage() {
     <div className="min-h-screen">
       <Navbar />
       <main className="container mx-auto max-w-5xl px-4 py-8">
-        <h1 className="font-display text-3xl">League formats</h1>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-3xl">League formats</h1>
+          {(roles.isAdmin || roles.isLfgAdmin) && <Button asChild variant="outline" size="sm"><Link to="/admin/formats">Manage formats</Link></Button>}
+        </div>
         <p className="mt-2 max-w-2xl text-sm text-muted-foreground">
           Each League season is played in parts. Every part locks the board and expansions for all League games; the queue switches to the next format automatically when it starts. All times are in UTC.
         </p>

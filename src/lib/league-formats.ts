@@ -107,3 +107,46 @@ export function formatUtcDay(iso: string): string {
   const date = new Date(iso);
   return `${DATE_FORMAT.format(date)}, ${TIME_FORMAT.format(date)} UTC`;
 }
+
+type FormatWindow = Pick<LeagueFormatRow, "id" | "start_date" | "end_date">;
+
+/** The format in force at a moment: start inclusive, end exclusive; the latest start wins an overlap. */
+export function leagueFormatAt<T extends FormatWindow>(rows: readonly T[], at: number): T | null {
+  return [...rows]
+    .filter((row) => Date.parse(row.start_date) <= at && at < Date.parse(row.end_date))
+    .sort((a, b) => b.start_date.localeCompare(a.start_date) || b.id - a.id)[0] ?? null;
+}
+
+/** When a League game counts as played: the lobby's start, else the lobby's creation, else the upload time. */
+export function leagueGameStart(
+  lobby: { started_at?: string | null; created_at?: string | null } | undefined,
+  uploadedAt: string | null | undefined,
+): number | null {
+  const iso = lobby?.started_at ?? lobby?.created_at ?? uploadedAt ?? null;
+  const ms = iso ? Date.parse(iso) : NaN;
+  return Number.isNaN(ms) ? null : ms;
+}
+
+/** A game with an unknown time is never excluded from a format. */
+export function inFormatWindow(row: Pick<LeagueFormatRow, "start_date" | "end_date">, at: number | null): boolean {
+  return at === null || (Date.parse(row.start_date) <= at && at < Date.parse(row.end_date));
+}
+
+export type LeagueFormatDraft = Omit<LeagueFormatRow, "id"> & { id: number | null };
+
+/** Reasons a format cannot be saved; formats may touch but never overlap. */
+export function leagueFormatProblems(draft: LeagueFormatDraft, existing: readonly Pick<LeagueFormatRow, "id" | "name" | "start_date" | "end_date">[]): string[] {
+  const problems: string[] = [];
+  const start = Date.parse(draft.start_date);
+  const end = Date.parse(draft.end_date);
+  if (!draft.name.trim()) problems.push("Give the format a name.");
+  if (Number.isNaN(start) || Number.isNaN(end)) problems.push("Set both a start and an end time.");
+  else if (end <= start) problems.push("The end must be after the start.");
+  else {
+    for (const other of existing) {
+      if (other.id === draft.id) continue;
+      if (start < Date.parse(other.end_date) && Date.parse(other.start_date) < end) problems.push(`The dates overlap with ${other.name}.`);
+    }
+  }
+  return problems;
+}

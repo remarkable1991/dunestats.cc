@@ -42,7 +42,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { statsFormats, statsFormatSearch, selectedStatsFormat, type StatsFormat } from "@/lib/stats-formats";
-import { leagueFormatInfos, type LeagueFormatInfo, type LeagueFormatRow } from "@/lib/league-formats";
+import { leagueFormatInfos, type LeagueFormatInfo, type LeagueFormatRow, inFormatWindow, leagueGameStart } from "@/lib/league-formats";
 import { LeagueFormatSummary } from "@/components/LeagueFormatSummary";
 
 type TriState = "any" | "true" | "false";
@@ -96,7 +96,7 @@ function FilterBar(props: {
         </ToggleGroup>
         <Link to="/formats" className="text-xs text-primary hover:underline">Format schedule</Link>
       </div>
-      {props.formatInfo && <div className="mb-3"><LeagueFormatSummary info={props.formatInfo} /></div>}
+      {props.formatInfo && <div className="mb-3"><LeagueFormatSummary info={props.formatInfo} /><p className="mt-1 text-[11px] text-muted-foreground">League games count here by when they started, not when the result was reported.</p></div>}
     <div className="flex flex-wrap items-center gap-4 mb-4 p-3 rounded-md border border-border/60 bg-card/40">
       <TriSelect label="Immortality" value={props.fImmortality} onChange={props.setFImmortality} />
       {version === "ix" && (
@@ -175,6 +175,7 @@ type Row = {
     id: string;
     game_version: GameVersion;
     is_league?: boolean | null;
+    created_at?: string | null;
     has_rise_of_ix: boolean | null;
     has_epic_mode: boolean | null;
     has_immortality: boolean | null;
@@ -244,7 +245,7 @@ function StatsPage() {
   const [formatPresets, setFormatPresets] = useState<LeagueFormatRow[]>([]);
   const formats = useMemo(() => statsFormats(formatPresets), [formatPresets]);
   const { leagueOnly, setLeagueOnly } = useLeagueOnlyView();
-  const rows = useMemo(() => (leagueOnly ? allRows.filter((r) => r.games?.is_league) : allRows), [allRows, leagueOnly]);
+  const [lobbyStarts, setLobbyStarts] = useState<Map<string, { started_at: string | null; created_at: string | null }>>(new Map());
   const [loading, setLoading] = useState(true);
   const { _splat } = Route.useParams();
   const { mode, advView, version } = parseStatsPath(_splat);
@@ -272,6 +273,13 @@ function StatsPage() {
     () => leagueFormatInfos(formatPresets, [], Date.now()).find((info) => String(info.id) === selectedFormat) ?? null,
     [formatPresets, selectedFormat],
   );
+  // With a format selected, a League game counts only when it started inside that format's dates.
+  const formatWindow = useMemo(() => formatPresets.find((preset) => String(preset.id) === selectedFormat) ?? null, [formatPresets, selectedFormat]);
+  const rows = useMemo(() => {
+    const base = leagueOnly ? allRows.filter((r) => r.games?.is_league) : allRows;
+    if (!formatWindow) return base;
+    return base.filter((r) => !r.games?.is_league || inFormatWindow(formatWindow, leagueGameStart(lobbyStarts.get(r.games.id), r.games.created_at)));
+  }, [allRows, leagueOnly, formatWindow, lobbyStarts]);
   const applyFormat = (key: string) => {
     const format = formats.find((item) => item.key === key) ?? null;
     if (key !== "all" && !format) return;
@@ -344,6 +352,18 @@ function StatsPage() {
         if (!error && data) setFormatPresets(data);
       });
     (async () => {
+      const starts = new Map<string, { started_at: string | null; created_at: string | null }>();
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await supabase.from("active_async_matches")
+          .select("linked_game_id, started_at, created_at").eq("is_league", true).not("linked_game_id", "is", null)
+          .order("id", { ascending: true }).range(from, from + 999);
+        if (error || !data) break;
+        for (const lobby of data) if (lobby.linked_game_id) starts.set(lobby.linked_game_id, { started_at: lobby.started_at, created_at: lobby.created_at });
+        if (data.length < 1000) break;
+      }
+      setLobbyStarts(starts);
+    })();
+    (async () => {
       const PAGE = 1000;
       const out: Row[] = [];
       let from = 0;
@@ -351,7 +371,7 @@ function StatsPage() {
       while (true) {
         const { data, error } = await supabase
           .from("game_results")
-          .select("placement, leader_name, player_name, points, spice, solaris, water, has_high_council, has_swordmaster, turn_order, player_slot, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance, games!inner(id, is_league, game_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, ai_scan_status, end_round, conflict_title)")
+          .select("placement, leader_name, player_name, points, spice, solaris, water, has_high_council, has_swordmaster, turn_order, player_slot, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance, games!inner(id, is_league, created_at, game_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, ai_scan_status, end_round, conflict_title)")
           .order("id", { ascending: true })
           .range(from, from + PAGE - 1);
         if (error || !data || data.length === 0) break;

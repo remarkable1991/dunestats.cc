@@ -342,7 +342,7 @@ function LobbyPage() {
             {[...(row.expansions ?? []), ...(row.modules ?? [])].length ? ` · ${[...(row.expansions ?? []), ...(row.modules ?? [])].join(", ")}` : ""}
           </p>
           <div className="mt-2"><LobbyFormatIcons row={row} /></div>
-          {row.is_league && <div className="mt-3 max-w-[16rem]"><LeagueFormatImage at={row.created_at} /></div>}
+          {row.is_league && <div className="mt-3 max-w-[16rem]"><LeagueFormatImage at={row.started_at ?? row.created_at} /></div>}
         </div>
         <div className="flex flex-wrap gap-2">
           {row.is_league && (
