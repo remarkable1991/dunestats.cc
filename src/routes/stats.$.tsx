@@ -45,6 +45,10 @@ import { statsFormats, statsFormatSearch, selectedStatsFormat, type StatsFormat 
 import { leagueFormatInfos, type LeagueFormatInfo, type LeagueFormatRow, inFormatWindow, leagueGameStart } from "@/lib/league-formats";
 import { LeagueFormatSummary } from "@/components/LeagueFormatSummary";
 import { StatsMatchList } from "@/components/StatsMatchList";
+import immoIcon from "@/assets/immo.png.asset.json";
+import epicIcon from "@/assets/epic.png.asset.json";
+import ixIcon from "@/assets/ix.png.asset.json";
+import baseLeadersIcon from "@/assets/base-leaders.png.asset.json";
 
 type TriState = "any" | "true" | "false";
 
@@ -56,12 +60,13 @@ const FACTION_LABEL: Record<FactionKey, string> = {
 };
 
 
-function TriSelect({ label, value, onChange }: { label: string; value: TriState; onChange: (v: TriState) => void }) {
+function TriSelect({ label, icon, value, onChange }: { label: string; icon: string; value: TriState; onChange: (v: TriState) => void }) {
   return (
     <div className="flex items-center gap-2">
+      <img src={icon} alt={label} width={24} height={24} className="size-6 shrink-0 object-contain" />
       <span className="text-xs uppercase tracking-wider text-muted-foreground">{label}</span>
       <Select value={value} onValueChange={(v) => onChange(v as TriState)}>
-        <SelectTrigger className="h-8 w-[110px] bg-card/60 border-border/60 text-xs">
+        <SelectTrigger aria-label={label} className="h-8 w-[110px] shrink-0 bg-card/60 border-border/60 text-xs">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -99,14 +104,14 @@ function FilterBar(props: {
       </div>
       {props.formatInfo && <div className="mb-3"><LeagueFormatSummary info={props.formatInfo} /><p className="mt-1 text-[11px] text-muted-foreground">League games count here by when they started, not when the result was reported.</p></div>}
     <div className="flex flex-wrap items-center gap-4 mb-4 p-3 rounded-md border border-border/60 bg-card/40">
-      <TriSelect label="Immortality" value={props.fImmortality} onChange={props.setFImmortality} />
+      <TriSelect label="Immortality" icon={immoIcon.url} value={props.fImmortality} onChange={props.setFImmortality} />
       {version === "ix" && (
-        <TriSelect label="Epic Mode" value={props.fEpic} onChange={props.setFEpic} />
+        <TriSelect label="Epic Mode" icon={epicIcon.url} value={props.fEpic} onChange={props.setFEpic} />
       )}
       {version === "uprising" && (
         <>
-          <TriSelect label="Rise of Ix" value={props.fRiseOfIx} onChange={props.setFRiseOfIx} />
-          <TriSelect label="Base Leaders" value={props.fBaseLeaders} onChange={props.setFBaseLeaders} />
+          <TriSelect label="Rise of Ix" icon={ixIcon.url} value={props.fRiseOfIx} onChange={props.setFRiseOfIx} />
+          <TriSelect label="Base Leaders" icon={baseLeadersIcon.url} value={props.fBaseLeaders} onChange={props.setFBaseLeaders} />
         </>
       )}
       <div className="flex items-center gap-2 ml-auto">
