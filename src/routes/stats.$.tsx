@@ -44,6 +44,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { statsFormats, statsFormatSearch, selectedStatsFormat, type StatsFormat } from "@/lib/stats-formats";
 import { leagueFormatInfos, type LeagueFormatInfo, type LeagueFormatRow, inFormatWindow, leagueGameStart } from "@/lib/league-formats";
 import { LeagueFormatSummary } from "@/components/LeagueFormatSummary";
+import { StatsMatchList } from "@/components/StatsMatchList";
 
 type TriState = "any" | "true" | "false";
 
@@ -173,6 +174,7 @@ type Row = {
   fremen_alliance: boolean | null;
   games: {
     id: string;
+    public_match_id: string | null;
     game_version: GameVersion;
     is_league?: boolean | null;
     created_at?: string | null;
@@ -189,6 +191,7 @@ type Row = {
 
 type Agg = {
   leader: string;
+  results: Row[];
   group: "base" | "ix" | "uprising" | "other";
   picks: number;
   wins: number;
@@ -371,7 +374,7 @@ function StatsPage() {
       while (true) {
         const { data, error } = await supabase
           .from("game_results")
-          .select("placement, leader_name, player_name, points, spice, solaris, water, has_high_council, has_swordmaster, turn_order, player_slot, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance, games!inner(id, is_league, created_at, game_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, ai_scan_status, end_round, conflict_title)")
+          .select("placement, leader_name, player_name, points, spice, solaris, water, has_high_council, has_swordmaster, turn_order, player_slot, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance, games!inner(id, public_match_id, is_league, created_at, game_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, ai_scan_status, end_round, conflict_title)")
           .order("id", { ascending: true })
           .range(from, from + PAGE - 1);
         if (error || !data || data.length === 0) break;
@@ -413,7 +416,8 @@ function StatsPage() {
       const c = canonicalize(r.leader_name);
       if (!c) continue;
       const key = c.name;
-      const a = map.get(key) ?? { leader: c.name, group: c.group, picks: 0, wins: 0, top2: 0, totalPoints: 0 };
+      const a = map.get(key) ?? { leader: c.name, results: [], group: c.group, picks: 0, wins: 0, top2: 0, totalPoints: 0 };
+      a.results.push(r);
       a.picks += 1;
       if (r.placement === 1) a.wins += 1;
       if (r.placement <= 2) a.top2 += 1;
@@ -422,7 +426,8 @@ function StatsPage() {
 
       if (showPersonal && r.player_name && playerKeySet.has(r.player_name.toLowerCase().trim())) {
         personalSlots += 1;
-        const p = pmap.get(key) ?? { leader: c.name, group: c.group, picks: 0, wins: 0, top2: 0, totalPoints: 0 };
+        const p = pmap.get(key) ?? { leader: c.name, results: [], group: c.group, picks: 0, wins: 0, top2: 0, totalPoints: 0 };
+        p.results.push(r);
         p.picks += 1;
         if (r.placement === 1) p.wins += 1;
         if (r.placement <= 2) p.top2 += 1;
@@ -436,6 +441,7 @@ function StatsPage() {
 
   type AdvAgg = {
     leader: string;
+    results: Row[];
     group: Agg["group"];
     games: number;
     hcN: number; hcYes: number;
@@ -766,11 +772,12 @@ function StatsPage() {
         const c = canonicalize(r.leader_name);
         if (!c) continue;
         const a = map.get(c.name) ?? {
-          leader: c.name, group: c.group, games: 0,
+          leader: c.name, results: [], group: c.group, games: 0,
           hcN: 0, hcYes: 0, smN: 0, smYes: 0, allianceSum: 0, allianceN: 0,
           vpPerBumpSum: 0, vpPerBumpN: 0, productiveSum: 0, productiveN: 0,
           seatN: [0, 0, 0, 0], seatPlaceSum: [0, 0, 0, 0],
         };
+        a.results.push(r);
         a.games += 1;
         if (seat && seat >= 1 && seat <= 4) { a.seatN[seat - 1] += 1; a.seatPlaceSum[seat - 1] += r.placement; }
         if (r.has_high_council !== null) { a.hcN += 1; if (r.has_high_council) a.hcYes += 1; }
@@ -783,11 +790,12 @@ function StatsPage() {
 
         if (showPersonal && r.player_name && playerKeySet.has(r.player_name.toLowerCase().trim())) {
           const p = pmap.get(c.name) ?? {
-            leader: c.name, group: c.group, games: 0,
+            leader: c.name, results: [], group: c.group, games: 0,
             hcN: 0, hcYes: 0, smN: 0, smYes: 0, allianceSum: 0, allianceN: 0,
             vpPerBumpSum: 0, vpPerBumpN: 0, productiveSum: 0, productiveN: 0,
             seatN: [0, 0, 0, 0], seatPlaceSum: [0, 0, 0, 0],
           };
+          p.results.push(r);
           p.games += 1;
           if (seat && seat >= 1 && seat <= 4) { p.seatN[seat - 1] += 1; p.seatPlaceSum[seat - 1] += r.placement; }
           if (r.has_high_council !== null) { p.hcN += 1; if (r.has_high_council) p.hcYes += 1; }
@@ -1203,8 +1211,8 @@ function StatsPage() {
                                       ) : a.leader;
                                     })()}
                                   </td>
-                                  <td className="px-4 py-3 text-right tabular-nums">{a.games}</td>
-                                  {showPersonal && <td className="px-4 py-3 text-right tabular-nums">{pa ? pa.games : <span className="text-muted-foreground/60">—</span>}</td>}
+                                  <td className="px-4 py-3 text-right tabular-nums"><StatsMatchList leader={a.leader} rows={a.results} starts={lobbyStarts} /></td>
+                                  {showPersonal && <td className="px-4 py-3 text-right tabular-nums">{pa ? <StatsMatchList leader={a.leader} rows={pa.results} starts={lobbyStarts} personal /> : <span className="text-muted-foreground/60">—</span>}</td>}
                                   <td className="px-4 py-3 text-right tabular-nums">
                                     {gHc !== null ? `${gHc.toFixed(1)}%` : "—"}
                                   </td>
@@ -1697,8 +1705,8 @@ function StatsPage() {
                                   ) : a.leader;
                                 })()}
                               </td>
-                              <td className="px-4 py-3 text-right tabular-nums">{a.picks}</td>
-                              {showPersonal && <td className="px-4 py-3 text-right tabular-nums">{p ? p.picks : <span className="text-muted-foreground/60">—</span>}</td>}
+                              <td className="px-4 py-3 text-right tabular-nums"><StatsMatchList leader={a.leader} rows={a.results} starts={lobbyStarts} /></td>
+                              {showPersonal && <td className="px-4 py-3 text-right tabular-nums">{p ? <StatsMatchList leader={a.leader} rows={p.results} starts={lobbyStarts} personal /> : <span className="text-muted-foreground/60">—</span>}</td>}
                               <td className="px-4 py-3 text-right tabular-nums">{pickPct.toFixed(1)}%</td>
                               {showPersonal && <td className="px-4 py-3 text-right tabular-nums">{personalCell(pPickPct, pickPct, "%")}</td>}
                               <td className="px-4 py-3 text-right tabular-nums">{a.wins}</td>
@@ -1729,6 +1737,7 @@ function StatsPage() {
               </Card>
               <p className="text-xs text-muted-foreground mt-3">
                 Based on {totalGamesCount} games played in {v.label}.
+                {" Click a leader’s pick count to inspect the contributing matches."}
                 {showPersonal && personalTotalSlots > 0 && ` Your personal sample: ${personalTotalSlots} seats.`}
               </p>
                 </>

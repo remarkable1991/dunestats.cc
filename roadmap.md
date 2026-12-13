@@ -22,6 +22,8 @@
 
 # Stats format shortcuts
 
+- [x] Add contributing match lists to basic and advanced leader counts; verify filtered counts, public match links, pagination and phone layout.
+
 - [x] Add official season-format shortcuts without changing the League-only selection or restricting dates.
 - [x] Preserve shareable filters across stats views and verify format selection, reset, and mobile layout; all six focused tests pass.
 
