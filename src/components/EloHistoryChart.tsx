@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
 import {
   CartesianGrid,
   Line,
@@ -122,17 +123,56 @@ function Pill({
   );
 }
 
+const NO_GAMES: Game[] = [];
+const NO_VP_DELTAS: Record<string, number> = {};
+const NO_LEAGUE_DELTAS: LeagueDelta[] = [];
+const NO_PRESETS: LeagueFormatPreset[] = [];
+
+/** Everything the chart needs for one player, cached so a remount or return visit does not reload it. */
+async function loadEloHistory(playerKey: string) {
+  const [deltas, presets, mine] = await Promise.all([
+    supabase.from("league_match_rating_deltas").select("game_id, season, elo_delta, rank_before, rank_after").eq("player_key", playerKey).limit(2000),
+    supabase.from("league_presets").select("id, name, start_date, end_date, expansions").order("start_date", { ascending: true }),
+    supabase.from("game_results").select("game_id").ilike("player_name", playerKey).limit(2000),
+  ]);
+  const leagueDeltas = (deltas.data ?? []) as LeagueDelta[];
+  const leaguePresets = (presets.data ?? []) as LeagueFormatPreset[];
+  const ids = Array.from(new Set((mine.data ?? []).map((row) => row.game_id)));
+  if (!ids.length) return { games: NO_GAMES, vpDeltas: NO_VP_DELTAS, leagueDeltas, leaguePresets };
+  const [{ data: gs }, { data: sb }] = await Promise.all([
+    supabase
+      .from("games")
+      .select(
+        "id, public_match_id, created_at, game_version, board_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, game_results(placement, player_name, leader_name, points, elo_delta, elo_delta_overall)",
+      )
+      .in("id", ids)
+      .order("created_at", { ascending: true }),
+    supabase.from("sandbox_game_results").select("game_id, player_name, elo_delta_overall").in("game_id", ids),
+  ]);
+  const games = ((gs ?? []) as unknown as Array<Game & { game_results: Participant[] }>).map((game) => ({
+    ...game,
+    results: game.game_results ?? [],
+  }));
+  const vpDeltas: Record<string, number> = {};
+  for (const row of sb ?? []) {
+    if (!row.game_id || !row.player_name || row.elo_delta_overall == null) continue;
+    vpDeltas[`${row.game_id}::${row.player_name.toLowerCase().trim()}`] = Number(row.elo_delta_overall);
+  }
+  return { games, vpDeltas, leagueDeltas, leaguePresets };
+}
+
 export function EloHistoryChart({ playerKey, leagueOnly = false, leagueSeason = null }: { playerKey: string; leagueOnly?: boolean; leagueSeason?: number | null }) {
-  const [games, setGames] = useState<Game[]>([]);
-  const [vpDeltas, setVpDeltas] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
+  const historyQuery = useQuery({ queryKey: ["elo-history", playerKey], queryFn: () => loadEloHistory(playerKey), staleTime: 60 * 1000 });
+  const games = historyQuery.data?.games ?? NO_GAMES;
+  const vpDeltas = historyQuery.data?.vpDeltas ?? NO_VP_DELTAS;
+  const leagueDeltas = historyQuery.data?.leagueDeltas ?? NO_LEAGUE_DELTAS;
+  const leaguePresets = historyQuery.data?.leaguePresets ?? NO_PRESETS;
+  const loading = historyQuery.isPending;
   const [system, setSystem] = useState<SystemKey>("overall");
   const [metric, setMetric] = useState<ChartMetric>("rating");
   const [mode, setMode] = useState<"time" | "count">("time");
   const [timeframe, setTimeframe] = useState("30d");
   const [count, setCount] = useState("25");
-  const [leagueDeltas, setLeagueDeltas] = useState<LeagueDelta[]>([]);
-  const [leaguePresets, setLeaguePresets] = useState<LeagueFormatPreset[]>([]);
   const [leaguePart, setLeaguePart] = useState("all");
 
   const activeLeagueSeason = useMemo(() => {
@@ -161,78 +201,6 @@ export function EloHistoryChart({ playerKey, leagueOnly = false, leagueSeason = 
   useEffect(() => {
     setLeaguePart("all");
   }, [system, activeLeagueSeason]);
-
-  useEffect(() => {
-    let mounted = true;
-    void Promise.all([
-      supabase
-        .from("league_match_rating_deltas")
-        .select("game_id, season, elo_delta, rank_before, rank_after")
-        .eq("player_key", playerKey)
-        .limit(2000),
-      supabase
-        .from("league_presets")
-        .select("id, name, start_date, end_date, expansions")
-        .order("start_date", { ascending: true }),
-    ]).then(([deltas, presets]) => {
-      if (!mounted) return;
-      setLeagueDeltas((deltas.data ?? []) as LeagueDelta[]);
-      setLeaguePresets((presets.data ?? []) as LeagueFormatPreset[]);
-    });
-    return () => {
-      mounted = false;
-    };
-  }, [playerKey]);
-
-  useEffect(() => {
-    let mounted = true;
-    setLoading(true);
-    (async () => {
-      const { data: mine } = await supabase
-        .from("game_results")
-        .select("game_id")
-        .ilike("player_name", playerKey)
-        .limit(2000);
-      const ids = Array.from(new Set(((mine ?? []) as { game_id: string }[]).map((row) => row.game_id)));
-      if (!ids.length) {
-        if (mounted) {
-          setGames([]);
-          setVpDeltas({});
-          setLoading(false);
-        }
-        return;
-      }
-      const [{ data: gs }, { data: sb }] = await Promise.all([
-        supabase
-          .from("games")
-          .select(
-            "id, public_match_id, created_at, game_version, board_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, game_results(placement, player_name, leader_name, points, elo_delta, elo_delta_overall)",
-          )
-          .in("id", ids)
-          .order("created_at", { ascending: true }),
-        supabase
-          .from("sandbox_game_results")
-          .select("game_id, player_name, elo_delta_overall")
-          .in("game_id", ids),
-      ]);
-      if (!mounted) return;
-      const rows = ((gs ?? []) as unknown as Array<Game & { game_results: Participant[] }>).map((game) => ({
-        ...game,
-        results: game.game_results ?? [],
-      }));
-      const vmap: Record<string, number> = {};
-      ((sb ?? []) as Array<{ game_id: string; player_name: string; elo_delta_overall: number | null }>).forEach((row) => {
-        if (!row.game_id || !row.player_name || row.elo_delta_overall == null) return;
-        vmap[`${row.game_id}::${row.player_name.toLowerCase().trim()}`] = Number(row.elo_delta_overall);
-      });
-      setGames(rows);
-      setVpDeltas(vmap);
-      setLoading(false);
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, [playerKey]);
 
   const series = useMemo<Point[]>(() => {
     const relevant = games.filter((game) => {

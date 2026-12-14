@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { remainingPageStarts, statsSelect } from "../src/lib/stats-data";
+import { remainingPageStarts } from "../src/lib/paged-fetch";
+import { statsSelect } from "../src/lib/stats-data";
 
 describe("stats data loading", () => {
   it("requests every remaining page exactly once", () => {

@@ -10,6 +10,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useSearchState } from "@/lib/url-state";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { fetchAllPages } from "@/lib/paged-fetch";
 import { GAME_VERSIONS, type GameVersion } from "@/lib/game-version";
 import { Trophy, Search, ChevronLeft, ChevronRight, ArrowUp, ArrowDown, ArrowUpDown, FlaskConical, Crosshair } from "lucide-react";
 import { useChampions, isChampion } from "@/lib/champions";
@@ -56,14 +58,45 @@ const PAGE_SIZE = 50;
 type SortKey = "elo" | "vp_elo" | "games_played" | "wins" | "top2" | "win_pct";
 type SortDir = "desc" | "asc" | null;
 
+const BOARD_STALE_MS = 60 * 1000;
+const NO_ROWS: Row[] = [];
+const NO_VP: Record<string, number> = {};
+
 function Leaderboard() {
   const navigate = useNavigate();
   const version = parseTrack(Route.useParams()._splat);
   const setVersion = (v: GameVersion | "league") =>
     void navigate({ to: "/leaderboard/$", params: { _splat: v }, search: (prev: Record<string, unknown>) => { const { page: _p, season: _s, ...rest } = prev; return rest; }, resetScroll: false });
-  const [allRows, setAllRows] = useState<Row[]>([]);
-  const [vpElos, setVpElos] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
+  const ratingsQuery = useQuery({
+    queryKey: ["leaderboard-ratings", version],
+    enabled: version !== "league",
+    staleTime: BOARD_STALE_MS,
+    queryFn: async () => (await fetchAllPages((from, to, withCount) => supabase
+      .from("player_ratings")
+      .select("player_key, display_name, elo, games_played, wins, top2, total_points, claimed_by", withCount ? { count: "exact" } : {})
+      .eq("game_version", version as GameVersion)
+      .order("elo", { ascending: false })
+      .order("player_key", { ascending: true })
+      .range(from, to))) as Row[],
+  });
+  const allRows = ratingsQuery.data ?? NO_ROWS;
+  const loading = ratingsQuery.isPending;
+  const { data: vpElos = NO_VP } = useQuery({
+    queryKey: ["leaderboard-vp-elo"],
+    enabled: version === "overall",
+    staleTime: BOARD_STALE_MS,
+    queryFn: async () => {
+      const rows = await fetchAllPages((from, to, withCount) => supabase
+        .from("sandbox_player_ratings")
+        .select("player_key, overall_vp_elo", withCount ? { count: "exact" } : {})
+        .eq("game_version", "overall")
+        .order("player_key", { ascending: true })
+        .range(from, to));
+      const map: Record<string, number> = {};
+      for (const r of rows) if (r.overall_vp_elo !== null) map[r.player_key] = Number(r.overall_vp_elo);
+      return map;
+    },
+  });
   const [q, setQ] = useSearchState<string>("q", "");
   const [minGames, setMinGames] = useSearchState<number>("minGames", 3);
   const [pageNum, setPageNum] = useSearchState<number>("page", 1);
@@ -100,56 +133,6 @@ function Leaderboard() {
     setPage(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [version, minGames, q, sortKey, sortDir]);
-
-  useEffect(() => {
-    if (version === "league") return;
-    setLoading(true);
-    (async () => {
-      const PAGE = 1000;
-      const out: Row[] = [];
-      let from = 0;
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { data, error } = await supabase
-          .from("player_ratings")
-          .select("player_key, display_name, elo, games_played, wins, top2, total_points, claimed_by")
-          .eq("game_version", version)
-          .order("elo", { ascending: false })
-          .order("player_key", { ascending: true })
-          .range(from, from + PAGE - 1);
-        if (error || !data || data.length === 0) break;
-        out.push(...(data as Row[]));
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-      setAllRows(out);
-      setLoading(false);
-    })();
-  }, [version]);
-
-  useEffect(() => {
-    if (version !== "overall") { setVpElos({}); return; }
-    (async () => {
-      const PAGE = 1000;
-      const map: Record<string, number> = {};
-      let from = 0;
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { data, error } = await supabase
-          .from("sandbox_player_ratings")
-          .select("player_key, overall_vp_elo")
-          .eq("game_version", "overall")
-          .range(from, from + PAGE - 1);
-        if (error || !data || data.length === 0) break;
-        for (const r of data as { player_key: string; overall_vp_elo: number | null }[]) {
-          if (r.overall_vp_elo !== null) map[r.player_key] = Number(r.overall_vp_elo);
-        }
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-      setVpElos(map);
-    })();
-  }, [version]);
 
   const processed = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -438,12 +421,53 @@ function Leaderboard() {
 
 type LeagueRow = LeagueLeaderboardRow & { claimed_by: string | null };
 
+const NO_LEAGUE_ROWS: LeagueRow[] = [];
+const NO_NAMES: Record<string, string> = {};
+
+/** One season's League table; ledger pages and the top-two lookups are all requested at once. */
+async function loadLeagueBoard(season: number): Promise<{ rows: LeagueRow[]; names: Record<string, string> }> {
+  const { data } = await supabase.from("player_league_ratings").select("player_key,elo,games_played,wins").eq("season", season).order("elo", { ascending: false }).limit(1000);
+  const base = data ?? [];
+  const keys = base.map((r) => r.player_key);
+  const names: Record<string, string> = {};
+  const claimMap: Record<string, string | null> = {};
+  const top2: Record<string, number> = {};
+  let eloTotals: ReturnType<typeof totalLeagueElo> = {};
+  if (keys.length) {
+    const [{ data: pr }, deltas] = await Promise.all([
+      supabase.from("player_ratings").select("player_key,display_name,claimed_by").eq("game_version", "overall").in("player_key", keys),
+      fetchAllPages((from, to, withCount) => supabase.from("league_match_rating_deltas")
+        .select("game_id,player_key,elo_delta", withCount ? { count: "exact" } : {})
+        .eq("season", season).order("game_id").order("player_key").range(from, to)).catch(() => []),
+    ]);
+    eloTotals = totalLeagueElo(deltas);
+    for (const r of pr ?? []) { names[r.player_key] = r.display_name; claimMap[r.player_key] = r.claimed_by; }
+    const gameIds = [...new Set(deltas.map((d) => d.game_id))];
+    const chunks: string[][] = [];
+    for (let i = 0; i < gameIds.length; i += 150) chunks.push(gameIds.slice(i, i + 150));
+    const results = await Promise.all(chunks.map((ids) =>
+      supabase.from("game_results").select("game_id,player_name,placement").in("game_id", ids).lte("placement", 2)));
+    const byGame = new Map<string, string[]>();
+    for (const d of deltas) byGame.set(d.game_id, [...(byGame.get(d.game_id) ?? []), d.player_key]);
+    const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+    for (const g of results.flatMap((r) => r.data ?? [])) {
+      const n = norm(g.player_name);
+      const k = (byGame.get(g.game_id) ?? []).find((pk) => norm(pk) === n || norm(names[pk] ?? "") === n);
+      if (k) top2[k] = (top2[k] ?? 0) + 1;
+    }
+  }
+  return {
+    names,
+    rows: base.map((r) => ({ ...r, elo: Number(r.elo), top2: top2[r.player_key] ?? 0, claimed_by: claimMap[r.player_key] ?? null,
+      ...(eloTotals[r.player_key] ?? { elo_gained: 0, elo_lost: 0 }),
+    })),
+  };
+}
+
 function LeagueBoard({ q, minGames, userId, myKeys, onMyRank }: { q: string; minGames: number; userId: string | null; myKeys: Set<string>; onMyRank: (v: { rank: number; key: string } | null) => void }) {
   const [season, setSeason] = useSearchState<number | null>("season", null);
   const [seasons, setSeasons] = useState<number[]>([]);
-  const [rows, setRows] = useState<LeagueRow[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [loading, setLoading] = useState(true);
+  const [noSeasons, setNoSeasons] = useState(false);
   const [sortKey, setSortKey] = useSearchState<LeagueSortKey>("lsort", "elo");
   const [sortAsc, setSortAsc] = useSearchState<boolean>("asc", false);
   const champions = useChampions();
@@ -454,61 +478,19 @@ function LeagueBoard({ q, minGames, userId, myKeys, onMyRank }: { q: string; min
       const list = [...new Set((data ?? []).map((r) => r.season))];
       setSeasons(list);
       setSeason((s) => s ?? list[0] ?? null);
-      if (!list.length) setLoading(false);
+      if (!list.length) setNoSeasons(true);
     });
   }, []);
 
-  useEffect(() => {
-    if (season == null) return;
-    setLoading(true);
-    void (async () => {
-      const { data } = await supabase.from("player_league_ratings").select("player_key,elo,games_played,wins").eq("season", season).order("elo", { ascending: false }).limit(1000);
-      const base = data ?? [];
-      const keys = base.map((r) => r.player_key);
-      const nameMap: Record<string, string> = {};
-      const claimMap: Record<string, string | null> = {};
-      const top2: Record<string, number> = {};
-      let eloTotals: ReturnType<typeof totalLeagueElo> = {};
-      if (keys.length) {
-        const fetchDeltas = async () => {
-          const out: { game_id: string; player_key: string; elo_delta: number }[] = [];
-          for (let from = 0; ; from += 1000) {
-            const { data: page } = await supabase.from("league_match_rating_deltas").select("game_id,player_key,elo_delta").eq("season", season).order("game_id").order("player_key").range(from, from + 999);
-            out.push(...(page ?? []));
-            if (!page || page.length < 1000) break;
-          }
-          return out;
-        };
-        const [{ data: pr }, deltas] = await Promise.all([
-          supabase.from("player_ratings").select("player_key,display_name,claimed_by").eq("game_version", "overall").in("player_key", keys),
-          fetchDeltas(),
-        ]);
-        eloTotals = totalLeagueElo(deltas);
-        for (const r of pr ?? []) { nameMap[r.player_key] = r.display_name; claimMap[r.player_key] = r.claimed_by; }
-        const gameIds = [...new Set(deltas.map((d) => d.game_id))];
-        if (gameIds.length) {
-          const gr: { game_id: string; player_name: string; placement: number }[] = [];
-          for (let i = 0; i < gameIds.length; i += 150) {
-            const { data: chunk } = await supabase.from("game_results").select("game_id,player_name,placement").in("game_id", gameIds.slice(i, i + 150)).lte("placement", 2);
-            gr.push(...(chunk ?? []));
-          }
-          const byGame = new Map<string, string[]>();
-          for (const d of deltas ?? []) byGame.set(d.game_id, [...(byGame.get(d.game_id) ?? []), d.player_key]);
-          const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
-          for (const g of gr ?? []) {
-            const n = norm(g.player_name);
-            const k = (byGame.get(g.game_id) ?? []).find((pk) => norm(pk) === n || norm(nameMap[pk] ?? "") === n);
-            if (k) top2[k] = (top2[k] ?? 0) + 1;
-          }
-        }
-      }
-      setNames(nameMap);
-      setRows(base.map((r) => ({ ...r, elo: Number(r.elo), top2: top2[r.player_key] ?? 0, claimed_by: claimMap[r.player_key] ?? null,
-        ...(eloTotals[r.player_key] ?? { elo_gained: 0, elo_lost: 0 }),
-      })));
-      setLoading(false);
-    })();
-  }, [season]);
+  const boardQuery = useQuery({
+    queryKey: ["league-board", season],
+    queryFn: () => loadLeagueBoard(season as number),
+    enabled: season != null,
+    staleTime: BOARD_STALE_MS,
+  });
+  const rows = boardQuery.data?.rows ?? NO_LEAGUE_ROWS;
+  const names = boardQuery.data?.names ?? NO_NAMES;
+  const loading = season == null ? !noSeasons : boardQuery.isPending;
 
   const shown = rankLeagueLeaderboard(rows, names, { minGames, query: q, sortKey, ascending: sortAsc });
   const isMine = (r: LeagueRow) => !!userId && (r.claimed_by === userId || myKeys.has(r.player_key));

@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "./paged-fetch";
 
 const PAGE = 1000;
 const BASIC = "placement, leader_name, player_name, points";
@@ -11,14 +12,6 @@ export function statsSelect(detail: boolean) {
   return `${detail ? DETAIL : BASIC}, games!inner(${detail ? GAME_DETAIL : GAME_BASIC})`;
 }
 
-/** Start offsets of the pages still to fetch once the first page and the total are known. */
-export function remainingPageStarts(total: number, firstPageLength: number, size = PAGE) {
-  if (firstPageLength < size) return [];
-  const starts: number[] = [];
-  for (let from = size; from < total; from += size) starts.push(from);
-  return starts;
-}
-
 function statsPage(version: string, detail: boolean, from: number, withCount: boolean) {
   let query = supabase.from("game_results").select(statsSelect(detail), withCount ? { count: "exact" } : {});
   if (version !== "overall") query = query.eq("games.game_version", version as "base" | "ix" | "uprising");
@@ -27,17 +20,8 @@ function statsPage(version: string, detail: boolean, from: number, withCount: bo
 
 /** Loads only the selected board's results, with every page after the first requested at once. */
 export async function fetchStatsRows<T>(version: string, detail: boolean): Promise<T[]> {
-  const first = await statsPage(version, detail, 0, true);
-  if (first.error) throw first.error;
-  const out = [...(first.data ?? [])];
-  const rest = await Promise.all(
-    remainingPageStarts(first.count ?? 0, out.length).map((from) => statsPage(version, detail, from, false)),
-  );
-  for (const page of rest) {
-    if (page.error) throw page.error;
-    out.push(...(page.data ?? []));
-  }
-  return out as unknown as T[];
+  const rows = await fetchAllPages((from, _to, withCount) => statsPage(version, detail, from, withCount));
+  return rows as unknown as T[];
 }
 
 export type StatsLobbyStarts = Map<string, { started_at: string | null; created_at: string | null }>;

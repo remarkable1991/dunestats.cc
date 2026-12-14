@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "./paged-fetch";
 
 export const TITLE_TIERS: { name: string; min: number; color: string }[] = [
   { name: "Spiceworker", min: 0, color: "#a37a5c" },
@@ -30,22 +31,12 @@ function loadTitles(): Promise<Map<string, number>> {
   if (cache) return cache;
   cache = (async () => {
     const map = new Map<string, number>();
-    const PAGE = 1000;
-    let from = 0;
-    // paginate through player_sp
-    // eslint-disable-next-line no-constant-condition
-    while (true) {
-      const { data, error } = await supabase
-        .from("player_sp")
-        .select("player_key, lifetime_sp")
-        .range(from, from + PAGE - 1);
-      if (error || !data || data.length === 0) break;
-      for (const r of data as { player_key: string; lifetime_sp: number }[]) {
-        const prev = map.get(r.player_key) ?? 0;
-        if (r.lifetime_sp > prev) map.set(r.player_key, r.lifetime_sp);
-      }
-      if (data.length < PAGE) break;
-      from += PAGE;
+    const rows = await fetchAllPages((from, to, withCount) =>
+      supabase.from("player_sp").select("player_key, lifetime_sp", withCount ? { count: "exact" } : {})
+        .order("player_key", { ascending: true }).range(from, to)).catch(() => []);
+    for (const r of rows) {
+      const prev = map.get(r.player_key) ?? 0;
+      if (r.lifetime_sp > prev) map.set(r.player_key, r.lifetime_sp);
     }
     return map;
   })();

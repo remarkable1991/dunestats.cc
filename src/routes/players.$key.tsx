@@ -3,6 +3,7 @@ import { PresenceDot } from "@/components/PresenceDot";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
@@ -257,19 +258,42 @@ function RatingCard({
 }
 
 
+const NO_RATINGS: Rating[] = [];
+const NO_MATCHES: MatchRow[] = [];
+
 function ProfilePage() {
 
   const { key } = Route.useParams();
   const playerKey = decodeURIComponent(key).toLowerCase().trim();
-  const [ratings, setRatings] = useState<Rating[]>([]);
-  const [matches, setMatches] = useState<MatchRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const coreQuery = useQuery({
+    queryKey: ["player-profile", playerKey],
+    staleTime: 60 * 1000,
+    queryFn: async () => {
+      const [r, m] = await Promise.all([
+        supabase
+          .from("player_ratings")
+          .select("player_key, display_name, game_version, elo, games_played, wins, top2, total_points, claimed_by")
+          .eq("player_key", playerKey),
+        supabase
+          .from("game_results")
+          .select("placement, player_name, leader_name, points, elo_delta, elo_delta_overall, games!inner(id, created_at, game_version, board_version, image_url, public_match_id, tournament_num, has_rise_of_ix, has_immortality, has_epic_mode, has_base_leaders, is_league)")
+          .ilike("player_name", playerKey)
+          .order("created_at", { foreignTable: "games", ascending: false })
+          .limit(1000),
+      ]);
+      return { ratings: (r.data as Rating[]) ?? [], matches: (m.data as unknown as MatchRow[]) ?? [] };
+    },
+  });
+  const ratings = coreQuery.data?.ratings ?? NO_RATINGS;
+  const matches = coreQuery.data?.matches ?? NO_MATCHES;
+  const loading = coreQuery.isPending;
   const [achievements, setAchievements] = useState<Achievement[]>([]);
   const [achTab, setAchTab] = useState<"all" | "unlocked" | "progress">("all");
   const [achTag, setAchTag] = useState<string>("all");
   const [achScope, setAchScope] = useState<"lifetime" | "seasonal">("lifetime");
   const [achSeasons, setAchSeasons] = useState<{ id: number; name: string }[]>([]);
   const [achSeasonId, setAchSeasonId] = useState<number | null>(null);
+  const [achSeasonsReady, setAchSeasonsReady] = useState(false);
   const [ranks, setRanks] = useState<Record<string, number>>({});
   const { leagueOnly, setLeagueOnly } = useLeagueOnlyView();
   const [leagueRows, setLeagueRows] = useState<Array<{ season: number; elo: number; games_played: number; wins: number }>>([]);
@@ -379,26 +403,6 @@ function ProfilePage() {
   const wins = champions.get(playerKey) ?? [];
 
   useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      supabase
-        .from("player_ratings")
-        .select("player_key, display_name, game_version, elo, games_played, wins, top2, total_points, claimed_by")
-        .eq("player_key", playerKey),
-      supabase
-        .from("game_results")
-        .select("placement, player_name, leader_name, points, elo_delta, elo_delta_overall, games!inner(id, created_at, game_version, board_version, image_url, public_match_id, tournament_num, has_rise_of_ix, has_immortality, has_epic_mode, has_base_leaders, is_league)")
-        .ilike("player_name", playerKey)
-        .order("created_at", { foreignTable: "games", ascending: false })
-        .limit(1000),
-    ]).then(([r, m]) => {
-      setRatings((r.data as Rating[]) ?? []);
-      setMatches((m.data as unknown as MatchRow[]) ?? []);
-      setLoading(false);
-    });
-  }, [playerKey]);
-
-  useEffect(() => {
     supabase
       .from("sp_seasons")
       .select("id, name, starts_at, ends_at")
@@ -409,10 +413,12 @@ function ProfilePage() {
         setAchSeasons(started.map((s) => ({ id: s.id, name: s.name })));
         const cur = started.find((s) => now < new Date(s.ends_at).getTime()) ?? started[started.length - 1];
         if (cur) setAchSeasonId(cur.id);
+        setAchSeasonsReady(true);
       });
   }, []);
 
   useEffect(() => {
+    if (!achSeasonsReady) return;
     let mounted = true;
     supabase
       .rpc("get_player_achievements_season", { p_player_key: playerKey, p_season_id: achSeasonId as number })
@@ -424,7 +430,7 @@ function ProfilePage() {
     return () => {
       mounted = false;
     };
-  }, [playerKey, achSeasonId]);
+  }, [playerKey, achSeasonId, achSeasonsReady]);
 
   const closingIn = useMemo(
     () =>
