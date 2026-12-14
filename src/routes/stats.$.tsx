@@ -3,6 +3,8 @@ import { useSearchState } from "@/lib/url-state";
 
 import { leaderRouteFor } from "@/lib/leader-slug";
 import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchLeagueLobbyStarts, fetchLeaguePresets, fetchStatsRows, type StatsLobbyStarts } from "@/lib/stats-data";
 import { useLeagueOnlyView } from "@/hooks/use-league-only";
 import { Navbar } from "@/components/Navbar";
 import { Card } from "@/components/ui/card";
@@ -247,16 +249,28 @@ function toneClass(personal: number | null, global: number, epsilon = 0.0001) {
   return diff > 0 ? "text-emerald-400" : "text-red-400";
 }
 
+const STATS_STALE_MS = 5 * 60 * 1000;
+const NO_ROWS: Row[] = [];
+const NO_PRESETS: LeagueFormatRow[] = [];
+const NO_STARTS: StatsLobbyStarts = new Map();
+
 function StatsPage() {
   const navigate = useNavigate();
-  const [allRows, setRows] = useState<Row[]>([]);
-  const [formatPresets, setFormatPresets] = useState<LeagueFormatRow[]>([]);
-  const formats = useMemo(() => statsFormats(formatPresets), [formatPresets]);
-  const { leagueOnly, setLeagueOnly } = useLeagueOnlyView();
-  const [lobbyStarts, setLobbyStarts] = useState<Map<string, { started_at: string | null; created_at: string | null }>>(new Map());
-  const [loading, setLoading] = useState(true);
   const { _splat } = Route.useParams();
   const { mode, advView, version } = parseStatsPath(_splat);
+  // Only the selected board is downloaded, and Basic Stats skips the Advanced-only columns.
+  const rowsQuery = useQuery({
+    queryKey: ["stats-rows", version, mode === "advanced"],
+    queryFn: () => fetchStatsRows<Row>(version, mode === "advanced"),
+    staleTime: STATS_STALE_MS,
+    gcTime: 6 * STATS_STALE_MS,
+  });
+  const allRows = rowsQuery.data ?? NO_ROWS;
+  const loading = rowsQuery.isPending;
+  const { data: formatPresets = NO_PRESETS } = useQuery({ queryKey: ["stats-league-presets"], queryFn: fetchLeaguePresets, staleTime: STATS_STALE_MS });
+  const formats = useMemo(() => statsFormats(formatPresets), [formatPresets]);
+  const { leagueOnly, setLeagueOnly } = useLeagueOnlyView();
+  const { data: lobbyStarts = NO_STARTS } = useQuery({ queryKey: ["stats-lobby-starts"], queryFn: fetchLeagueLobbyStarts, staleTime: STATS_STALE_MS });
   const goPath = (m: typeof mode, a: typeof advView, v: GameVersion) =>
     void navigate({ to: "/stats/$", params: { _splat: buildStatsPath(m, a, v) }, search: (prev: Record<string, unknown>) => prev, resetScroll: false });
   const setVersion = (v: GameVersion) => goPath(mode, advView, v);
@@ -351,46 +365,6 @@ function StatsPage() {
     }
     setCompare(next);
   }
-
-  useEffect(() => {
-    setLoading(true);
-    void supabase.from("league_presets").select("id, name, board_type, start_date, end_date, expansions, modules, mode, url")
-      .order("start_date", { ascending: true })
-      .then(({ data, error }) => {
-        if (!error && data) setFormatPresets(data);
-      });
-    (async () => {
-      const starts = new Map<string, { started_at: string | null; created_at: string | null }>();
-      for (let from = 0; ; from += 1000) {
-        const { data, error } = await supabase.from("active_async_matches")
-          .select("linked_game_id, started_at, created_at").eq("is_league", true).not("linked_game_id", "is", null)
-          .order("id", { ascending: true }).range(from, from + 999);
-        if (error || !data) break;
-        for (const lobby of data) if (lobby.linked_game_id) starts.set(lobby.linked_game_id, { started_at: lobby.started_at, created_at: lobby.created_at });
-        if (data.length < 1000) break;
-      }
-      setLobbyStarts(starts);
-    })();
-    (async () => {
-      const PAGE = 1000;
-      const out: Row[] = [];
-      let from = 0;
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { data, error } = await supabase
-          .from("game_results")
-          .select("placement, leader_name, player_name, points, spice, solaris, water, has_high_council, has_swordmaster, turn_order, player_slot, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance, games!inner(id, public_match_id, is_league, created_at, game_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, ai_scan_status, end_round, conflict_title)")
-          .order("id", { ascending: true })
-          .range(from, from + PAGE - 1);
-        if (error || !data || data.length === 0) break;
-        out.push(...(data as unknown as Row[]));
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-      setRows(out);
-      setLoading(false);
-    })();
-  }, []);
 
   const showPersonal = compare && !!userId && playerKeys.length > 0;
   const playerKeySet = useMemo(() => new Set(playerKeys.map((k) => k.toLowerCase().trim())), [playerKeys]);
