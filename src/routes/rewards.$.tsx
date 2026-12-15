@@ -1,5 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  REWARDS_LEDGER_KEY,
+  fetchRewardsLedger,
+  fetchRewardsSeasons,
+  fetchSeasonSp,
+  type RewardsSeason as Season,
+  type SpRow,
+} from "@/lib/rewards-data";
 import { Navbar } from "@/components/Navbar";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -34,27 +43,22 @@ export const Route = createFileRoute("/rewards/$")({
   component: RewardsPage,
 });
 
-type SpRow = {
-  player_key: string;
-  display_name: string;
-  lifetime_sp: number;
-  seasonal_sp: number;
-  season_id: number;
-  is_claimed: boolean;
-};
-
-type Season = { id: number; name: string; starts_at: string; ends_at: string };
+const NO_ROWS: SpRow[] = [];
+const NO_SEASONS: Season[] = [];
+const NO_SEASON_SP = new Map<string, number>();
+const REWARDS_STALE_MS = 60_000;
 
 function RewardsPage() {
   const navigate = useNavigate();
   const path = parseRewardsPath(Route.useParams()._splat);
   const tab = path.tab;
-  const [rows, setRows] = useState<SpRow[]>([]);
-  const [seasons, setSeasons] = useState<Season[]>([]);
-  const [loading, setLoading] = useState(true);
+  const ledgerQuery = useQuery({ queryKey: REWARDS_LEDGER_KEY, queryFn: fetchRewardsLedger, staleTime: REWARDS_STALE_MS });
+  const seasonsQuery = useQuery({ queryKey: ["rewards-seasons"], queryFn: fetchRewardsSeasons, staleTime: 5 * 60_000 });
+  const rows = ledgerQuery.data?.rows ?? NO_ROWS;
+  const seasons = seasonsQuery.data ?? NO_SEASONS;
+  const loading = ledgerQuery.isPending;
   const [unclaimedOnly, setUnclaimedOnly] = useSearchState<boolean>("unclaimed", false);
   const [q, setQ] = useSearchState<string>("q", "");
-  const [seasonSp, setSeasonSp] = useState<Map<string, number>>(new Map());
 
   const goTo = (nextTab: RewardsTab, nextSeasonId?: number | null, nextEditionId?: RecruitEdition["id"] | null) => {
     void navigate({
@@ -69,53 +73,6 @@ function RewardsPage() {
     goTo(nextTab, nextTab === "seasonal" ? path.seasonId : null, nextTab === "recruiters" ? path.editionId : null);
   };
 
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      const PAGE = 1000;
-      async function fetchAll<T>(build: (from: number, to: number) => Promise<{ data: T[] | null }>): Promise<T[]> {
-        const out: T[] = [];
-        let from = 0;
-        // eslint-disable-next-line no-constant-condition
-        while (true) {
-          const { data } = await build(from, from + PAGE - 1);
-          if (!data || data.length === 0) break;
-          out.push(...data);
-          if (data.length < PAGE) break;
-          from += PAGE;
-        }
-        return out;
-      }
-      const [sp, ss, pr] = await Promise.all([
-        fetchAll<SpRow>(async (from, to) => {
-          const { data } = await supabase
-            .from("player_sp")
-            .select("player_key, display_name, lifetime_sp, seasonal_sp, season_id, is_claimed")
-            .range(from, to);
-          return { data: data as SpRow[] | null };
-        }),
-        supabase.from("sp_seasons").select("*").order("id").then(({ data }) => data as Season[] | null),
-        fetchAll<{ player_key: string; display_name: string }>(async (from, to) => {
-          const { data } = await supabase
-            .from("player_ratings")
-            .select("player_key, display_name")
-            .eq("game_version", "overall")
-            .range(from, to);
-          return { data: data as { player_key: string; display_name: string }[] | null };
-        }),
-      ]);
-      const nameMap = new Map<string, string>();
-      for (const r of pr) nameMap.set(r.player_key, r.display_name);
-      const merged = sp.map((r) => ({
-        ...r,
-        display_name: nameMap.get(r.player_key) ?? r.display_name,
-      }));
-      setRows(merged);
-      setSeasons(ss ?? []);
-      setLoading(false);
-    })();
-  }, []);
-
   const currentSeason = useMemo(() => {
     const now = Date.now();
     return (
@@ -129,26 +86,13 @@ function RewardsPage() {
       ? path.seasonId
       : (currentSeason?.id ?? null);
 
-  useEffect(() => {
-    if (seasonId == null) return;
-    (async () => {
-      const m = new Map<string, number>();
-      let from = 0;
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { data } = await supabase
-          .from("player_season_sp")
-          .select("player_key, seasonal_sp")
-          .eq("season_id", seasonId)
-          .range(from, from + 999);
-        if (!data || data.length === 0) break;
-        for (const r of data) m.set(r.player_key, r.seasonal_sp);
-        if (data.length < 1000) break;
-        from += 1000;
-      }
-      setSeasonSp(m);
-    })();
-  }, [seasonId]);
+  const seasonSpQuery = useQuery({
+    queryKey: ["rewards-season-sp", seasonId],
+    queryFn: () => fetchSeasonSp(seasonId!),
+    enabled: seasonId != null,
+    staleTime: REWARDS_STALE_MS,
+  });
+  const seasonSp = seasonSpQuery.data ?? NO_SEASON_SP;
 
   const startedSeasons = useMemo(
     () => seasons.filter((s) => new Date(s.starts_at).getTime() <= Date.now()).sort((a, b) => b.id - a.id),
@@ -234,7 +178,7 @@ function RewardsPage() {
               {viewedEnded && <Badge variant="outline" className="border-sand/60 text-sand bg-sand/10">🏆 {viewedSeason?.name} Concluded — Final Standings</Badge>}
               <SeasonPrizePool seasonId={seasonId} />
             </div>
-            <LedgerTable rows={filtered} column="seasonal_sp" loading={loading} />
+            <LedgerTable rows={filtered} column="seasonal_sp" loading={loading || seasonsQuery.isPending || seasonSpQuery.isPending} />
           </TabsContent>
 
           <TabsContent value="lifetime">
@@ -343,6 +287,10 @@ type LeaderboardRow = {
   total_qualifying_events: number;
 };
 
+const NO_BOARD: LeaderboardRow[] = [];
+const NO_MAP: Record<string, string> = {};
+const NO_SP: Record<string, number> = {};
+
 function RecruiterBoard({
   editionId,
   onEditionChange,
@@ -352,11 +300,24 @@ function RecruiterBoard({
 }) {
   const edition = RECRUIT_EDITIONS.find((e) => e.id === editionId) ?? RECRUIT_EDITIONS[0]!;
   const status = editionStatus(edition);
-  const [rows, setRows] = useState<LeaderboardRow[]>([]);
-  const [names, setNames] = useState<Record<string, string>>({});
-  const [lifetimeSp, setLifetimeSp] = useState<Record<string, number>>({});
-  const [loading, setLoading] = useState(true);
-  const [reload, setReload] = useState(0);
+  const ledgerQuery = useQuery({ queryKey: REWARDS_LEDGER_KEY, queryFn: fetchRewardsLedger, staleTime: REWARDS_STALE_MS });
+  const boardQuery = useQuery({
+    queryKey: ["recruit-leaderboard", edition.id, edition.start, edition.end],
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("get_recruitment_leaderboard_window", {
+        p_start: edition.start,
+        p_end: edition.end,
+        p_edition_id: edition.id,
+      });
+      if (error) throw error;
+      return (data ?? []) as LeaderboardRow[];
+    },
+    staleTime: REWARDS_STALE_MS,
+  });
+  const rows = boardQuery.data ?? NO_BOARD;
+  const names = ledgerQuery.data?.names ?? NO_MAP;
+  const lifetimeSp = ledgerQuery.data?.lifetimeSp ?? NO_SP;
+  const loading = boardQuery.isPending;
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const { isAdmin } = useRoles();
 
@@ -372,41 +333,8 @@ function RecruiterBoard({
       return;
     }
     toast.success(eligible ? "Player is eligible for prizes again" : "Player marked not eligible for prizes");
-    setReload((n) => n + 1);
+    void boardQuery.refetch();
   };
-
-  useEffect(() => {
-    (async () => {
-      setLoading(true);
-      const [
-        { data: lb, error: lbError },
-        { data: ratings, error: ratingsError },
-        { data: spRows, error: spError },
-      ] = await Promise.all([
-        supabase.rpc("get_recruitment_leaderboard_window", { p_start: edition.start, p_end: edition.end, p_edition_id: edition.id }),
-        supabase
-          .from("player_ratings")
-          .select("player_key, display_name")
-          .eq("game_version", "overall"),
-        supabase.from("player_sp").select("player_key, lifetime_sp"),
-      ]);
-      if (lbError) console.error(lbError);
-      if (ratingsError) console.error(ratingsError);
-      if (spError) console.error(spError);
-      const nameMap: Record<string, string> = {};
-      (ratings ?? []).forEach((r) => {
-        nameMap[r.player_key] = r.display_name;
-      });
-      const spMap: Record<string, number> = {};
-      (spRows ?? []).forEach((r) => {
-        spMap[r.player_key] = Math.max(spMap[r.player_key] ?? 0, r.lifetime_sp ?? 0);
-      });
-      setNames(nameMap);
-      setLifetimeSp(spMap);
-      setRows((lb ?? []) as LeaderboardRow[]);
-      setLoading(false);
-    })();
-  }, [edition.start, edition.end, edition.id, reload]);
 
   const communityPoints = useMemo(
     () => rows.reduce((t, r) => (r.prize_rank == null ? t : t + Number(r.total_points)), 0),

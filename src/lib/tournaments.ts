@@ -264,7 +264,18 @@ export function formatTournamentFormat(t: Partial<BracketFields>): string | null
 }
 
 
-export async function fetchTournaments(): Promise<TournamentConfig[]> {
+let tournamentsInFlight: Promise<TournamentConfig[]> | null = null;
+
+/** Several parts of one page ask for the list at the same moment; in the browser they share one request. */
+export function fetchTournaments(): Promise<TournamentConfig[]> {
+  if (typeof window === "undefined") return readTournaments();
+  tournamentsInFlight ??= readTournaments().finally(() => {
+    tournamentsInFlight = null;
+  });
+  return tournamentsInFlight;
+}
+
+async function readTournaments(): Promise<TournamentConfig[]> {
   const { data, error } = await supabase
     .from("tournaments")
     .select(SELECT)

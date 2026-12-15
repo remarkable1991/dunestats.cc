@@ -4,6 +4,8 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { SupabaseImage } from "@/components/SupabaseImage";
 import { signedUrlOrR2 } from "@/lib/storage-r2";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { fetchAllPages } from "@/lib/paged-fetch";
 import { Navbar } from "@/components/Navbar";
 import { PrizesInfo } from "@/components/PrizesInfo";
 import { TruncatedInfoText } from "@/components/TruncatedInfoText";
@@ -2065,15 +2067,22 @@ function CurrentTournamentsHub() {
   useEffect(() => {
     let cancelled = false;
     const load = async () => {
-      await loadTournamentModes();
       const summaries: TournamentSummaryCard[] = [];
-      const activeNums = await fetchActiveTournamentNums();
-      const configs = await fetchTournaments().catch(() => []);
-      for (const num of activeNums) {
-        const { data } = await supabase
-          .from("tournament_matches")
-          .select("placement, points, round_type, table_identifier")
-          .eq("tournament_num", num);
+      const [activeNums, configs] = await Promise.all([
+        fetchActiveTournamentNums(),
+        fetchTournaments().catch(() => []),
+        loadTournamentModes(),
+      ]);
+      const matchRows = await Promise.all(
+        activeNums.map((num) =>
+          supabase
+            .from("tournament_matches")
+            .select("placement, points, round_type, table_identifier")
+            .eq("tournament_num", num),
+        ),
+      );
+      for (const [index, num] of activeNums.entries()) {
+        const data = matchRows[index]?.data;
         const rows = (data ?? []) as {
           placement: number | null;
           points: number | null;
@@ -2334,9 +2343,35 @@ function PlayerLink({ name, className }: { name: string; className?: string }) {
   );
 }
 
+const NO_PAST_ROWS: PastRow[] = [];
+
+async function fetchPastTournamentRows(): Promise<PastRow[]> {
+  try {
+    return await fetchAllPages<PastRow>((from, to, withCount) =>
+      supabase
+        .from("past_tournament_results")
+        .select(
+          "id, tournament_num, round_type, table_identifier, player_name, leader_name, points, placement, board_version, has_rise_of_ix, has_epic_mode, has_immortality",
+          withCount ? { count: "exact" } : {},
+        )
+        .order("tournament_num", { ascending: false })
+        .order("round_type")
+        .order("table_identifier")
+        .order("placement")
+        .order("id")
+        .range(from, to),
+    );
+  } catch (error) {
+    console.error(error);
+    return [];
+  }
+}
+
 function PreviousTournaments() {
-  const [rows, setRows] = useState<PastRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  // Finished tournaments no longer change, so one visit's download is reused for 10 minutes.
+  const pastQuery = useQuery({ queryKey: ["past-tournament-results"], queryFn: fetchPastTournamentRows, staleTime: 10 * 60_000 });
+  const rows = pastQuery.data ?? NO_PAST_ROWS;
+  const loading = pastQuery.isPending;
   const prevSearch = Route.useSearch();
   const prevNavigate = Route.useNavigate();
   const [selected, setSelected] = useState<number | null>(prevSearch.t ?? null);
@@ -2344,33 +2379,6 @@ function PreviousTournaments() {
   const [, setModesLoaded] = useState(0);
   useEffect(() => {
     void loadTournamentModes().then(() => setModesLoaded((n) => n + 1));
-  }, []);
-
-  useEffect(() => {
-    void (async () => {
-      const all: PastRow[] = [];
-      const page = 1000;
-      for (let from = 0; ; from += page) {
-        const { data, error } = await supabase
-          .from("past_tournament_results")
-          .select(
-            "id, tournament_num, round_type, table_identifier, player_name, leader_name, points, placement, board_version, has_rise_of_ix, has_epic_mode, has_immortality",
-          )
-          .order("tournament_num", { ascending: false })
-          .order("round_type")
-          .order("table_identifier")
-          .order("placement")
-          .range(from, from + page - 1);
-        if (error) {
-          console.error(error);
-          break;
-        }
-        all.push(...((data ?? []) as PastRow[]));
-        if (!data || data.length < page) break;
-      }
-      setRows(all);
-      setLoading(false);
-    })();
   }, []);
 
   const tournaments = useMemo(() => {
@@ -2500,20 +2508,13 @@ function TournamentDeepDive({ tournament, onBack }: { tournament: TournamentSumm
     void (async () => {
       const { data: games } = await supabase
         .from("games")
-        .select("id, public_match_id")
+        .select("id, public_match_id, game_results(player_name)")
         .eq("tournament_num", num)
         .not("public_match_id", "is", null);
-      const list = (games ?? []) as { id: string; public_match_id: string | null }[];
+      const list = (games ?? []) as { id: string; public_match_id: string | null; game_results: { player_name: string }[] }[];
       if (list.length === 0) return;
-      const { data: results } = await supabase
-        .from("game_results")
-        .select("game_id, player_name")
-        .in("game_id", list.map((g) => g.id));
       const byGame = new Map<string, string[]>();
-      for (const r of (results ?? []) as { game_id: string; player_name: string }[]) {
-        if (!byGame.has(r.game_id)) byGame.set(r.game_id, []);
-        byGame.get(r.game_id)!.push(r.player_name.toLowerCase().trim());
-      }
+      for (const g of list) byGame.set(g.id, g.game_results.map((r) => r.player_name.toLowerCase().trim()));
       const m = new Map<string, string>();
       for (const g of list) {
         const names = byGame.get(g.id);

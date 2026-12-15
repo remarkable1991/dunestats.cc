@@ -4,6 +4,7 @@ import { formatDistanceToNowStrict } from "date-fns";
 import { DUPLICATE_SEARCH_DAYS, findDuplicatePairs, type DuplicateMatch } from "@/lib/duplicate-match";
 import { SupabaseImage } from "@/components/SupabaseImage";
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { deleteGame } from "@/lib/games.functions";
 import { resolveUploaderNames } from "@/lib/uploader-names";
+import { remainingPageStarts } from "@/lib/paged-fetch";
 import { toast } from "sonner";
 import { Youtube, ListOrdered, Search, Trash2, Loader2, Shield, ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { ScreenshotButton } from "@/components/ScreenshotButton";
@@ -116,20 +118,192 @@ function scanLabel(status: string | null): string {
   }
 }
 
+type LeagueDelta = LeagueRankSnapshot & { elo_delta: number };
+type MatchFilters = {
+  version: (typeof VERSIONS)[number]["k"];
+  q: string;
+  mine: string | null;
+  statuses: string[];
+  pageSize: number;
+  videoOnly: boolean;
+  mode: "all" | "live" | "async";
+  kind: "all" | "tournament" | "league";
+  duplicatesOnly: boolean;
+  page: number;
+};
+type MatchesBundle = {
+  games: GameRow[];
+  total: number;
+  duplicateMatches: Map<string, DuplicateMatch>;
+  uploaders: Record<string, string>;
+  vpDeltas: Record<string, number>;
+  leagueDeltas: Record<string, LeagueDelta>;
+  tourneyTables: Record<string, { round: string; table: string }>;
+};
+const EMPTY_MATCHES: MatchesBundle = {
+  games: [],
+  total: 0,
+  duplicateMatches: new Map(),
+  uploaders: {},
+  vpDeltas: {},
+  leagueDeltas: {},
+  tourneyTables: {},
+};
+const DUPLICATE_SCAN_PAGE = 500;
+const DUPLICATE_SCAN_LIMIT = 5000;
+
+/** A fresh filtered games query; each page request needs its own builder. */
+function matchesQueryFor(f: MatchFilters) {
+  const needle = f.q.replace(/[%,()*]/g, " ").trim();
+  let query = supabase
+    .from("games")
+    .select(
+      `id, public_match_id, created_at, created_by, game_version, board_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, image_url, tournament_num, ai_scan_status, play_mode, youtube_url, is_league, game_results(placement, player_name, leader_name, points, elo_delta, elo_delta_overall, player_slot)${needle ? ", hit:game_results!inner(player_name)" : ""}`,
+      { count: "exact" },
+    )
+    .order("created_at", { ascending: false });
+  if (f.version !== "all") query = query.eq("game_version", f.version);
+  if (f.statuses.length === 0) {
+    // No statuses selected: show nothing
+    query = query.eq("ai_scan_status", "__none__");
+  } else if (f.statuses.length < SCAN_STATUSES.length) {
+    query = f.statuses.length === 1 ? query.eq("ai_scan_status", f.statuses[0]!) : query.in("ai_scan_status", f.statuses);
+  }
+  if (f.mine) query = query.eq("created_by", f.mine);
+  if (f.videoOnly) query = query.not("youtube_url", "is", null);
+  if (f.mode !== "all") query = query.eq("play_mode", f.mode);
+  if (f.kind === "tournament") query = query.not("tournament_num", "is", null);
+  if (f.kind === "league") query = query.eq("is_league", true);
+  if (needle) query = query.or(`player_name.ilike.%${needle}%,leader_name.ilike.%${needle}%`, { referencedTable: "hit" });
+  return query;
+}
+
+/** Recent games for the duplicate scan: the first page gives the total, the rest load at once. */
+async function loadRecentGames(f: MatchFilters): Promise<GameRow[]> {
+  const cutoff = new Date(Date.now() - DUPLICATE_SEARCH_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const pageAt = (from: number) =>
+    matchesQueryFor(f).gte("created_at", cutoff).range(from, from + DUPLICATE_SCAN_PAGE - 1);
+  const first = await pageAt(0);
+  if (first.error) return [];
+  const recent = [...((first.data ?? []) as unknown as GameRow[])];
+  const total = Math.min(first.count ?? 0, DUPLICATE_SCAN_LIMIT);
+  const rest = await Promise.all(remainingPageStarts(total, recent.length, DUPLICATE_SCAN_PAGE).map(pageAt));
+  for (const next of rest) {
+    if (next.error) break;
+    recent.push(...((next.data ?? []) as unknown as GameRow[]));
+  }
+  return recent;
+}
+
+async function loadUploaders(rows: GameRow[]): Promise<Record<string, string>> {
+  const ids = Array.from(new Set(rows.map((g) => g.created_by).filter((v): v is string => !!v)));
+  if (!ids.length) return {};
+  const [{ data: prs }, { data: maps }, { data: profs }] = await Promise.all([
+    supabase.from("player_ratings").select("claimed_by, display_name, games_played").in("claimed_by", ids),
+    supabase.from("player_discord_map").select("claimed_by, display_name, player_key").in("claimed_by", ids),
+    supabase.from("profiles").select("id, username").in("id", ids),
+  ]);
+  return resolveUploaderNames(prs ?? [], maps ?? [], profs ?? []);
+}
+
+// Sandbox VP-Elo deltas per (game_id, player_key)
+async function loadVpDeltas(rows: GameRow[]): Promise<Record<string, number>> {
+  const gameIds = rows.map((g) => g.id);
+  if (!gameIds.length) return {};
+  const { data: sbrs } = await supabase
+    .from("sandbox_game_results")
+    .select("game_id, player_name, elo_delta_overall")
+    .in("game_id", gameIds);
+  const vmap: Record<string, number> = {};
+  (sbrs ?? []).forEach((r) => {
+    if (!r.game_id || !r.player_name || r.elo_delta_overall === null || r.elo_delta_overall === undefined) return;
+    vmap[`${r.game_id}::${r.player_name.toLowerCase().trim()}`] = Number(r.elo_delta_overall);
+  });
+  return vmap;
+}
+
+async function loadLeagueDeltas(rows: GameRow[]): Promise<Record<string, LeagueDelta>> {
+  const leagueIds = rows.filter((g) => g.is_league).map((g) => g.id);
+  if (!leagueIds.length) return {};
+  const { data: lds } = await supabase.from("league_match_rating_deltas" as never).select("game_id,player_key,elo_delta,rank_before,rank_after").in("game_id", leagueIds);
+  const lmap: Record<string, LeagueDelta> = {};
+  ((lds ?? []) as unknown as { game_id: string; player_key: string; elo_delta: number; rank_before: number | null; rank_after: number | null }[]).forEach((d) => {
+    lmap[`${d.game_id}::${d.player_key.toLowerCase().trim()}`] = { elo_delta: Number(d.elo_delta), rank_before: d.rank_before, rank_after: d.rank_after };
+  });
+  return lmap;
+}
+
+// Resolve tournament round/table per game (for deep-link tags)
+async function loadTourneyTables(rows: GameRow[]): Promise<Record<string, { round: string; table: string }>> {
+  const tourneyGames = rows.filter((g) => g.tournament_num != null);
+  if (!tourneyGames.length) return {};
+  const nums = Array.from(new Set(tourneyGames.map((g) => g.tournament_num as number)));
+  const names = Array.from(
+    new Set(tourneyGames.flatMap((g) => g.game_results.map((r) => r.player_name.toLowerCase().trim()))),
+  );
+  const { data: tms } = await supabase
+    .from("tournament_matches")
+    .select("tournament_num, round_type, table_identifier, player_name")
+    .in("tournament_num", nums);
+  const filtered = (tms ?? []).filter((r) => names.includes((r.player_name ?? "").toLowerCase().trim()));
+  const groups = new Map<string, { num: number; round: string; table: string; players: Set<string> }>();
+  for (const r of filtered) {
+    const k = `${r.tournament_num}::${r.round_type}::${r.table_identifier}`;
+    const g = groups.get(k) ?? { num: r.tournament_num, round: r.round_type, table: r.table_identifier, players: new Set<string>() };
+    g.players.add((r.player_name ?? "").toLowerCase().trim());
+    groups.set(k, g);
+  }
+  const map: Record<string, { round: string; table: string }> = {};
+  for (const g of tourneyGames) {
+    const gameKeys = new Set(g.game_results.map((r) => r.player_name.toLowerCase().trim()));
+    for (const grp of groups.values()) {
+      if (grp.num !== g.tournament_num) continue;
+      if (grp.players.size !== gameKeys.size) continue;
+      let all = true;
+      for (const k of gameKeys) if (!grp.players.has(k)) { all = false; break; }
+      if (all) { map[g.id] = { round: grp.round, table: grp.table }; break; }
+    }
+  }
+  return map;
+}
+
+async function loadMatches(queryClient: QueryClient, f: MatchFilters): Promise<MatchesBundle> {
+  let rows: GameRow[] = [];
+  let total = 0;
+  let duplicateMatches = new Map<string, DuplicateMatch>();
+  if (f.duplicatesOnly) {
+    // The scan does not depend on the page, so paging through duplicates reuses it.
+    const { page: _page, pageSize: _pageSize, ...scan } = f;
+    const recent = await queryClient.fetchQuery({
+      queryKey: ["matches-recent", scan],
+      queryFn: () => loadRecentGames(f),
+      staleTime: 60_000,
+    });
+    duplicateMatches = findDuplicatePairs(recent);
+    const duplicateRows = recent.filter((game) => duplicateMatches.has(game.id));
+    total = duplicateRows.length;
+    rows = duplicateRows.slice(f.page * f.pageSize, f.page * f.pageSize + f.pageSize);
+  } else {
+    const { data, count } = await matchesQueryFor(f).range(f.page * f.pageSize, f.page * f.pageSize + f.pageSize - 1);
+    rows = (data ?? []) as unknown as GameRow[];
+    total = count ?? 0;
+  }
+  const [uploaders, vpDeltas, leagueDeltas, tourneyTables] = await Promise.all([
+    loadUploaders(rows),
+    loadVpDeltas(rows),
+    loadLeagueDeltas(rows),
+    loadTourneyTables(rows),
+  ]);
+  return { games: rows, total, duplicateMatches, uploaders, vpDeltas, leagueDeltas, tourneyTables };
+}
+
 function MatchesPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { duplicates: duplicatesOnly } = Route.useSearch();
-  const [duplicateMatches, setDuplicateMatches] = useState<Map<string, DuplicateMatch>>(new Map());
   const [userId, setUserId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [leagueDeltas, setLeagueDeltas] = useState<Record<string, LeagueRankSnapshot & { elo_delta: number }>>({});
   const { showAll: showAllTracks, setShowAll: setShowAllTracks } = useShowAllRatingTracks();
-  const [games, setGames] = useState<GameRow[]>([]);
-  const [uploaders, setUploaders] = useState<Record<string, string>>({});
-  const [vpDeltas, setVpDeltas] = useState<Record<string, number>>({});
-  const [tourneyTables, setTourneyTables] = useState<Record<string, { round: string; table: string }>>({});
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [version, setVersion] = useState<(typeof VERSIONS)[number]["k"]>("all");
   const [scanStatuses, setScanStatuses] = useState<Set<string>>(new Set(SCAN_STATUSES.map((s) => s.k)));
@@ -166,137 +340,24 @@ function MatchesPage() {
     setPage(0);
   }, [version, debouncedQ, onlyMine, scanStatuses, pageSize, videoOnly, mode, kind, duplicatesOnly]);
 
-  const load = async () => {
-    setLoading(true);
-    const needle = debouncedQ.replace(/[%,()*]/g, " ").trim();
-    let query = supabase
-      .from("games")
-      .select(
-        `id, public_match_id, created_at, created_by, game_version, board_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, image_url, tournament_num, ai_scan_status, play_mode, youtube_url, is_league, game_results(placement, player_name, leader_name, points, elo_delta, elo_delta_overall, player_slot)${needle ? ", hit:game_results!inner(player_name)" : ""}`,
-        { count: "exact" },
-      )
-      .order("created_at", { ascending: false });
-    if (version !== "all") query = query.eq("game_version", version);
-    if (scanStatuses.size === 0) {
-      // No statuses selected: show nothing
-      query = query.eq("ai_scan_status", "__none__");
-    } else if (scanStatuses.size < SCAN_STATUSES.length) {
-      const arr = [...scanStatuses];
-      query = arr.length === 1 ? query.eq("ai_scan_status", arr[0]) : query.in("ai_scan_status", arr);
-    }
-    if (onlyMine && userId) query = query.eq("created_by", userId);
-    if (videoOnly) query = query.not("youtube_url", "is", null);
-    if (mode !== "all") query = query.eq("play_mode", mode);
-    if (kind === "tournament") query = query.not("tournament_num", "is", null);
-    if (kind === "league") query = query.eq("is_league", true);
-    if (needle) query = query.or(`player_name.ilike.%${needle}%,leader_name.ilike.%${needle}%`, { referencedTable: "hit" });
-    let rows: GameRow[] = [];
-    let totalCount = 0;
-    if (duplicatesOnly) {
-      const cutoff = new Date(Date.now() - DUPLICATE_SEARCH_DAYS * 24 * 60 * 60 * 1000).toISOString();
-      query = query.gte("created_at", cutoff);
-      const recent: GameRow[] = [];
-      for (let from = 0; from < 5000; from += 500) {
-        const { data, error } = await query.range(from, from + 499);
-        if (error) break;
-        recent.push(...((data ?? []) as unknown as GameRow[]));
-        if (!data || data.length < 500) break;
-      }
-      const pairs = findDuplicatePairs(recent);
-      setDuplicateMatches(pairs);
-      const duplicateRows = recent.filter((game) => pairs.has(game.id));
-      totalCount = duplicateRows.length;
-      rows = duplicateRows.slice(page * pageSize, page * pageSize + pageSize);
-    } else {
-      const { data, count } = await query.range(page * pageSize, page * pageSize + pageSize - 1);
-      rows = (data ?? []) as unknown as GameRow[];
-      totalCount = count ?? 0;
-      setDuplicateMatches(new Map());
-    }
-    setGames(rows);
-    setTotal(totalCount);
-    const ids = Array.from(
-      new Set(rows.map((g) => g.created_by).filter((v): v is string => !!v)),
-    );
-    if (ids.length) {
-      const [{ data: prs }, { data: maps }, { data: profs }] = await Promise.all([
-        supabase.from("player_ratings").select("claimed_by, display_name, games_played").in("claimed_by", ids),
-        supabase.from("player_discord_map").select("claimed_by, display_name, player_key").in("claimed_by", ids),
-        supabase.from("profiles").select("id, username").in("id", ids),
-      ]);
-      const map = resolveUploaderNames(prs ?? [], maps ?? [], profs ?? []);
-      setUploaders(map);
-    } else {
-      setUploaders({});
-    }
-    // Sandbox VP-Elo deltas per (game_id, player_key)
-    const gameIds = rows.map((g) => g.id);
-    if (gameIds.length) {
-      const { data: sbrs } = await supabase
-        .from("sandbox_game_results")
-        .select("game_id, player_name, elo_delta_overall")
-        .in("game_id", gameIds);
-      const vmap: Record<string, number> = {};
-      (sbrs ?? []).forEach((r) => {
-        if (!r.game_id || !r.player_name || r.elo_delta_overall === null || r.elo_delta_overall === undefined) return;
-        vmap[`${r.game_id}::${r.player_name.toLowerCase().trim()}`] = Number(r.elo_delta_overall);
-      });
-      setVpDeltas(vmap);
-      const leagueIds = rows.filter((g) => g.is_league).map((g) => g.id);
-      if (leagueIds.length) {
-        const { data: lds } = await supabase.from("league_match_rating_deltas" as never).select("game_id,player_key,elo_delta,rank_before,rank_after").in("game_id", leagueIds);
-        const lmap: Record<string, LeagueRankSnapshot & { elo_delta: number }> = {};
-        ((lds ?? []) as unknown as { game_id: string; player_key: string; elo_delta: number; rank_before: number | null; rank_after: number | null }[]).forEach((d) => {
-          lmap[`${d.game_id}::${d.player_key.toLowerCase().trim()}`] = { elo_delta: Number(d.elo_delta), rank_before: d.rank_before, rank_after: d.rank_after };
-        });
-        setLeagueDeltas(lmap);
-      } else setLeagueDeltas({});
-    } else {
-      setVpDeltas({});
-    }
-    // Resolve tournament round/table per game (for deep-link tags)
-    const tourneyGames = rows.filter((g) => g.tournament_num != null);
-    if (tourneyGames.length) {
-      const nums = Array.from(new Set(tourneyGames.map((g) => g.tournament_num as number)));
-      const names = Array.from(
-        new Set(
-          tourneyGames.flatMap((g) => g.game_results.map((r) => r.player_name.toLowerCase().trim())),
-        ),
-      );
-      const { data: tms } = await supabase
-        .from("tournament_matches")
-        .select("tournament_num, round_type, table_identifier, player_name")
-        .in("tournament_num", nums);
-      const filtered = (tms ?? []).filter((r) => names.includes((r.player_name ?? "").toLowerCase().trim()));
-      const groups = new Map<string, { num: number; round: string; table: string; players: Set<string> }>();
-      for (const r of filtered) {
-        const k = `${r.tournament_num}::${r.round_type}::${r.table_identifier}`;
-        const g = groups.get(k) ?? { num: r.tournament_num, round: r.round_type, table: r.table_identifier, players: new Set<string>() };
-        g.players.add((r.player_name ?? "").toLowerCase().trim());
-        groups.set(k, g);
-      }
-      const map: Record<string, { round: string; table: string }> = {};
-      for (const g of tourneyGames) {
-        const gameKeys = new Set(g.game_results.map((r) => r.player_name.toLowerCase().trim()));
-        for (const grp of groups.values()) {
-          if (grp.num !== g.tournament_num) continue;
-          if (grp.players.size !== gameKeys.size) continue;
-          let all = true;
-          for (const k of gameKeys) if (!grp.players.has(k)) { all = false; break; }
-          if (all) { map[g.id] = { round: grp.round, table: grp.table }; break; }
-        }
-      }
-      setTourneyTables(map);
-    } else {
-      setTourneyTables({});
-    }
-    setLoading(false);
+  const filters: MatchFilters = {
+    version,
+    q: debouncedQ,
+    mine: onlyMine ? userId : null,
+    statuses: SCAN_STATUSES.map((status) => status.k).filter((k) => scanStatuses.has(k)),
+    pageSize,
+    videoOnly,
+    mode,
+    kind,
+    duplicatesOnly: duplicatesOnly === true,
+    page,
   };
-
-  useEffect(() => {
-    void load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [version, debouncedQ, onlyMine, page, userId, scanStatuses, pageSize, videoOnly, mode, kind, duplicatesOnly]);
+  const matchesKey = ["matches", filters] as const;
+  // Cached pages show at once (for example after Back) and refresh in the background.
+  const matchesQuery = useQuery({ queryKey: matchesKey, queryFn: () => loadMatches(queryClient, filters) });
+  const bundle = matchesQuery.data ?? EMPTY_MATCHES;
+  const { games, total, duplicateMatches, uploaders, vpDeltas, leagueDeltas, tourneyTables } = bundle;
+  const loading = matchesQuery.isPending;
 
   const filtered = games;
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
@@ -317,7 +378,11 @@ function MatchesPage() {
     try {
       await deleteGame({ data: { game_id: id } });
       toast.success("Match deleted and ratings reverted.");
-      setGames((gs) => gs.filter((g) => g.id !== id));
+      queryClient.setQueryData<MatchesBundle>(matchesKey, (old) =>
+        old ? { ...old, games: old.games.filter((g) => g.id !== id) } : old,
+      );
+      void queryClient.invalidateQueries({ queryKey: ["matches"], refetchType: "none" });
+      void queryClient.invalidateQueries({ queryKey: ["matches-recent"], refetchType: "none" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not delete match.");
     } finally {
