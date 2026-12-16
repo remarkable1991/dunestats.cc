@@ -7,6 +7,8 @@ import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { fetchLeaderGameSeats, fetchSeatTotals, normalizeLeaderName as normalize, type LeaderSeatRow as Row } from "@/lib/leader-data";
 import { GAME_VERSIONS, type GameVersion } from "@/lib/game-version";
 import {
   influenceEfficiency,
@@ -55,46 +57,6 @@ export const Route = createFileRoute("/leaders/$origin/$slug")({
   component: LeaderDetail,
 });
 
-type Row = {
-  placement: number;
-  points: number;
-  leader_name: string | null;
-  player_name?: string | null;
-  spice?: number | null;
-  solaris?: number | null;
-  water?: number | null;
-  turn_order?: number | null;
-  player_slot?: number | null;
-  has_high_council?: boolean | null;
-  has_swordmaster?: boolean | null;
-  emperor_level?: number | null;
-  emperor_alliance?: boolean | null;
-  spacing_guild_level?: number | null;
-  spacing_guild_alliance?: boolean | null;
-  bene_gesserit_level?: number | null;
-  bene_gesserit_alliance?: boolean | null;
-  fremen_level?: number | null;
-  fremen_alliance?: boolean | null;
-  games: {
-    id: string;
-    game_version: GameVersion;
-    has_immortality: boolean;
-    has_epic_mode: boolean;
-    has_rise_of_ix: boolean;
-    ai_scan_status?: string | null;
-  } | null;
-};
-
-function normalize(s: string) {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9 ]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
 function collectAliases(name: string): string[] {
   const norm = normalize(name);
   const out = new Set<string>([norm]);
@@ -125,12 +87,6 @@ function LeaderDetail() {
   const navigate = useNavigate();
   const leader = findLeader(origin, slug);
 
-  const [rows, setRows] = useState<Row[]>([]);
-  const [advGames, setAdvGames] = useState<Row[][]>([]);
-  const [allSeats, setAllSeats] = useState<
-    { leader_name: string | null; gameId: string | null; version: GameVersion | null; immo: boolean; epic: boolean; ix: boolean }[]
-  >([]);
-  const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState<GameVersion>("overall");
   const [isAdmin, setIsAdmin] = useState(false);
   const [portraitUrl, setPortraitUrl] = useState<string | null>(null);
@@ -159,59 +115,35 @@ function LeaderDetail() {
     })();
   }, []);
 
-  // load stats
-  useEffect(() => {
-    if (!leader) return;
-    setLoading(true);
-    const aliases = collectAliases(leader.name);
-    (async () => {
-      const PAGE = 1000;
-      const out: Row[] = [];
-      const seats: typeof allSeats = [];
-      const all: Row[] = [];
-      let from = 0;
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { data, error } = await supabase
-          .from("game_results")
-          .select(
-            "placement, points, leader_name, player_name, spice, solaris, water, turn_order, player_slot, has_high_council, has_swordmaster, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance, games!inner(id, game_version, has_immortality, has_epic_mode, has_rise_of_ix, ai_scan_status)",
-          )
-          .range(from, from + PAGE - 1);
-        if (error || !data || data.length === 0) break;
-        for (const r of data as unknown as Row[]) {
-          if (!r.leader_name) continue;
-          all.push(r);
-          seats.push({
-            leader_name: r.leader_name,
-            gameId: r.games?.id ?? null,
-            version: r.games?.game_version ?? null,
-            immo: !!r.games?.has_immortality,
-            epic: !!r.games?.has_epic_mode,
-            ix: !!r.games?.has_rise_of_ix,
-          });
-          if (aliases.includes(normalize(r.leader_name))) out.push(r);
-        }
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-      // Keep full game rows (all seats) for every game this leader played in,
-      // so influence efficiency can compare against rivals.
-      const leaderGameIds = new Set(out.map((r) => r.games?.id).filter(Boolean) as string[]);
-      const byGame = new Map<string, Row[]>();
-      for (const r of all) {
-        const gid = r.games?.id;
-        if (!gid || !leaderGameIds.has(gid)) continue;
-        const arr = byGame.get(gid) ?? [];
-        arr.push(r);
-        byGame.set(gid, arr);
-      }
-      setAdvGames(Array.from(byGame.values()));
-      setRows(out);
-      setAllSeats(seats);
-      setLoading(false);
-    })();
-  }, [leader?.name]);
+  // Only this leader's games are downloaded, then kept for five minutes.
+  const leaderName = leader?.name ?? "";
+  const seatsQuery = useQuery({
+    queryKey: ["leader-game-seats", leaderName],
+    queryFn: () => fetchLeaderGameSeats(collectAliases(leaderName)),
+    enabled: !!leader,
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
+  });
+  const loading = !!leader && seatsQuery.isPending;
+  const { rows, advGames, allSeats } = useMemo(() => {
+    const aliases = leaderName ? collectAliases(leaderName) : [];
+    const out: Row[] = [];
+    const seats: { leader_name: string | null; gameId: string | null }[] = [];
+    // Full game rows (all seats) for every game this leader played in,
+    // so influence efficiency can compare against rivals.
+    const byGame = new Map<string, Row[]>();
+    for (const r of seatsQuery.data ?? []) {
+      if (!r.leader_name) continue;
+      seats.push({ leader_name: r.leader_name, gameId: r.games?.id ?? null });
+      if (aliases.includes(normalize(r.leader_name))) out.push(r);
+      const gid = r.games?.id;
+      if (!gid) continue;
+      const arr = byGame.get(gid) ?? [];
+      arr.push(r);
+      byGame.set(gid, arr);
+    }
+    return { rows: out, advGames: Array.from(byGame.values()), allSeats: seats };
+  }, [seatsQuery.data, leaderName]);
 
   // load images (signed URLs)
   const loadImages = async () => {
@@ -234,21 +166,13 @@ function LeaderDetail() {
     return null as number | null;
   }, [rows, version]);
 
-  const [seatsByVersion, setSeatsByVersion] = useState<Record<string, number | null>>({});
-  useEffect(() => {
-    (async () => {
-      const versions: GameVersion[] = ["overall", "base", "ix", "uprising"];
-      const entries = await Promise.all(
-        versions.map(async (v) => {
-          let q = supabase.from("game_results").select("id, games!inner(game_version)", { count: "exact", head: true });
-          if (v !== "overall") q = q.eq("games.game_version", v);
-          const { count } = await q;
-          return [v, count ?? null] as const;
-        }),
-      );
-      setSeatsByVersion(Object.fromEntries(entries));
-    })();
-  }, []);
+  const seatTotalsQuery = useQuery({
+    queryKey: ["leader-seat-totals"],
+    queryFn: fetchSeatTotals,
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
+  });
+  const seatsByVersion = useMemo<Record<string, number | null>>(() => seatTotalsQuery.data ?? {}, [seatTotalsQuery.data]);
   const totalSeats = seatsByVersion[version] ?? null;
 
   // ---------- Interactive filters ----------
@@ -256,44 +180,17 @@ function LeaderDetail() {
   const [filterEpic, setFilterEpic] = useState(false);
   const [filterIx, setFilterIx] = useState(false);
   const [coLeader, setCoLeader] = useState<string>("");
-  const [coLeaderGameIds, setCoLeaderGameIds] = useState<Set<string> | null>(null);
-  const [coLeaderLoading, setCoLeaderLoading] = useState(false);
 
-  // Fetch the set of game ids the selected co-leader played in (lazy, cached per selection).
-  useEffect(() => {
-    if (!coLeader) {
-      setCoLeaderGameIds(null);
-      return;
-    }
-    let cancelled = false;
-    setCoLeaderLoading(true);
+  // Games the selected co-leader shared with this leader, from the seats already loaded.
+  const coLeaderGameIds = useMemo(() => {
+    if (!coLeader) return null;
     const aliases = collectAliases(coLeader);
     const ids = new Set<string>();
-    (async () => {
-      const PAGE = 1000;
-      let from = 0;
-      // eslint-disable-next-line no-constant-condition
-      while (true) {
-        const { data, error } = await supabase
-          .from("game_results")
-          .select("leader_name, games!inner(id)")
-          .range(from, from + PAGE - 1);
-        if (error || !data || data.length === 0) break;
-        for (const r of data as unknown as { leader_name: string | null; games: { id: string } | null }[]) {
-          if (r.leader_name && r.games && aliases.includes(normalize(r.leader_name))) ids.add(r.games.id);
-        }
-        if (data.length < PAGE) break;
-        from += PAGE;
-      }
-      if (!cancelled) {
-        setCoLeaderGameIds(ids);
-        setCoLeaderLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [coLeader]);
+    for (const seat of allSeats) {
+      if (seat.gameId && seat.leader_name && aliases.includes(normalize(seat.leader_name))) ids.add(seat.gameId);
+    }
+    return ids;
+  }, [coLeader, allSeats]);
 
   const filteredRows = useMemo(() => {
     let out = rows;
@@ -689,7 +586,6 @@ function LeaderDetail() {
                 </option>
               ))}
             </select>
-            {coLeaderLoading && <span className="text-xs text-muted-foreground">loading…</span>}
           </div>
           {filtersActive && (
             <button

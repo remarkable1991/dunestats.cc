@@ -56,3 +56,10 @@
 - [x] Count League games in Stats format shortcuts by start time; eleven rule tests pass.
 - [x] Add /admin/formats to add and edit formats and upload the format image.
 - [ ] Verify saving and image upload while signed in as an admin — blocked because the user-managed Supabase project cannot supply a browser test session.
+
+# Faster leader, home and match pages
+
+- [x] Leader pages download only that leader's games; co-leader filter uses the loaded games (Rabban: 932 base, 1,515 lifetime, 780 with Baron match the database).
+- [x] Home counters cached for five minutes; trend charts fetch all pages at once.
+- [x] Match pages cached for a minute and refreshed in place after edits.
+- [ ] Verify editing a match while signed in — blocked because the user-managed Supabase project cannot supply a browser test session.

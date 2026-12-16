@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { fetchAllPages } from "./paged-fetch";
 
 export type TrendMetric = "games" | "leagueGames" | "players" | "leaguePlayers" | "lobbies" | "tournaments";
 export type TrendRange = "hour" | "day" | "week" | "hourOfDay";
@@ -102,17 +103,6 @@ export function tournamentTurnout(games: { tournament_num: number | null }[]): T
   return [...counts.entries()].sort((a, b) => a[0] - b[0]).map(([n, v]) => ({ label: `T${n}`, value: v, start: n }));
 }
 
-const PAGE = 1000;
-async function all<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>): Promise<T[]> {
-  const rows: T[] = [];
-  for (let from = 0; ; from += PAGE) {
-    const { data, error } = await page(from, from + PAGE - 1);
-    if (error) throw error;
-    rows.push(...(data ?? []));
-    if (!data || data.length < PAGE) return rows;
-  }
-}
-
 export type GameRow = { id: string; created_at: string; is_league: boolean | null; tournament_num: number | null };
 const cache = new Map<string, Promise<unknown>>();
 function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
@@ -120,9 +110,11 @@ function once<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return cache.get(key) as Promise<T>;
 }
 
-const loadGames = () => once("games", () => all<GameRow>((f, t) => supabase.from("games").select("id,created_at,is_league,tournament_num").order("id").range(f, t)));
-const loadResults = () => once("results", () => all<{ game_id: string; player_name: string; created_at: string }>((f, t) => supabase.from("game_results").select("game_id,player_name,created_at").order("id").range(f, t)));
-const loadLobbies = () => once("lobbies", () => all<{ created_at: string }>((f, t) => supabase.from("active_async_matches").select("id,created_at").order("id").range(f, t)));
+const counted = (withCount: boolean) => (withCount ? ({ count: "exact" } as const) : undefined);
+// All pages of a table are requested at once rather than one after another.
+const loadGames = () => once("games", () => fetchAllPages<GameRow>((f, t, c) => supabase.from("games").select("id,created_at,is_league,tournament_num", counted(c)).order("id").range(f, t)));
+const loadResults = () => once("results", () => fetchAllPages<{ game_id: string; player_name: string; created_at: string }>((f, t, c) => supabase.from("game_results").select("game_id,player_name,created_at", counted(c)).order("id").range(f, t)));
+const loadLobbies = () => once("lobbies", () => fetchAllPages<{ created_at: string }>((f, t, c) => supabase.from("active_async_matches").select("id,created_at", counted(c)).order("id").range(f, t)));
 
 export async function loadTrend(metric: TrendMetric): Promise<{ events: TrendEvent[]; turnout?: TrendPoint[] }> {
   if (metric === "lobbies") return { events: (await loadLobbies()).map((r) => ({ at: r.created_at })) };

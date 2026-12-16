@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Navbar } from "@/components/Navbar";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Trophy, Upload, BarChart3, Sparkles, Medal, LineChart as LineChartIcon } from "lucide-react";
 import discordBanner from "@/assets/discord-banner.png.asset.json";
 import { TournamentCountdown } from "@/components/TournamentCountdown";
 import { CheckinBanner } from "@/components/CheckinBanner";
-import { fetchHomeStats, type HomeStats } from "@/lib/home-stats";
+import { fetchHomeStats } from "@/lib/home-stats";
 import { HomeTrendPanel } from "@/components/HomeTrendPanel";
 import type { TrendMetric } from "@/lib/home-trends";
 import { Fragment } from "react";
@@ -54,20 +55,14 @@ const CARDS = [
 ] as const;
 
 function Index() {
-  const [stats, setStats] = useState<HomeStats | null>(null);
+  // The counters are remembered for five minutes, so coming back to the home page is instant.
+  const { data: stats } = useQuery({
+    queryKey: ["home-stats"],
+    queryFn: () => fetchHomeStats(),
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
+  });
   const [open, setOpen] = useState<{ metric: TrendMetric; label: string } | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    fetchHomeStats()
-      .then((next) => {
-        if (active) setStats(next);
-      })
-      .catch((error) => console.error("Failed to load home page stats", error));
-    return () => {
-      active = false;
-    };
-  }, []);
 
   return (
     <div className="min-h-screen">

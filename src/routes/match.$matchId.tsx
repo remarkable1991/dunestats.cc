@@ -7,6 +7,7 @@ import { TournamentPlayModeBadge, type PlayMode } from "@/components/TournamentP
 import { SupabaseImage } from "@/components/SupabaseImage";
 import { signedUrlOrR2, unsignedSignUrl, uploadToR2 } from "@/lib/storage-r2";
 import { useRef, useCallback, useEffect, useState } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -131,15 +132,116 @@ function colorHex(c: string | null | undefined): string {
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+type LeagueDetail = { season: number | null; deltas: Record<string, number>; totals: Record<string, number>; ranks: Record<string, LeagueRankSnapshot> };
+type LinkedLobby = { id: number; is_league: boolean | null; season_num: number | null; season_id: number | null };
+type MatchExtras = { vpDeltas: Record<string, number>; totals: Record<string, RatingTotals>; linkedLobby: LinkedLobby | null; league: LeagueDetail };
+
+const NO_DELTAS: Record<string, number> = {};
+const NO_TOTALS: Record<string, RatingTotals> = {};
+const NO_LEAGUE: LeagueDetail = { season: null, deltas: {}, totals: {}, ranks: {} };
+
+const playerKeysOf = (g: GameRow) => Array.from(new Set(g.game_results.map((r) => r.player_name.toLowerCase().trim())));
+
+async function loadMatch(matchId: string): Promise<GameRow | null> {
+  const select =
+    "id, public_match_id, created_at, is_league, game_version, board_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, end_round, image_url, tournament_num, conflict_title, play_mode, youtube_url, ai_scan_status, ai_scan_summary, game_results(placement, player_name, leader_name, points, elo_delta, elo_delta_overall, spice, solaris, water, is_leaver, player_slot, turn_order, player_color, has_first_player, has_high_council, has_swordmaster, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance)";
+  let q = supabase.from("games").select(select).limit(1);
+  q = UUID_RE.test(matchId)
+    ? q.or(`public_match_id.eq.${matchId},id.eq.${matchId}`)
+    : q.eq("public_match_id", matchId);
+  const { data } = await q.maybeSingle();
+  return (data as GameRow | null) ?? null;
+}
+
+/** Sandbox VP deltas, current totals, the linked lobby and League deltas, all requested at once. */
+async function loadMatchExtras(g: GameRow): Promise<MatchExtras> {
+  const keys = playerKeysOf(g);
+  const [{ data: sbrs }, { data: prs }, { data: sbrats }, { data: lobbyRow }, { data: ds }] = await Promise.all([
+    supabase
+      .from("sandbox_game_results")
+      .select("player_name, elo_delta_overall")
+      .eq("game_id", g.id),
+    supabase
+      .from("player_ratings")
+      .select("player_key, game_version, elo")
+      .in("player_key", keys)
+      .in("game_version", [g.game_version, "overall"]),
+    supabase
+      .from("sandbox_player_ratings")
+      .select("player_key, overall_vp_elo")
+      .in("player_key", keys),
+    supabase
+      .from("active_async_matches")
+      .select("id, is_league, season_num, season_id")
+      .eq("linked_game_id", g.id)
+      .maybeSingle(),
+    g.is_league
+      ? supabase.from("league_match_rating_deltas" as never).select("player_key,season,elo_delta,rank_before,rank_after").eq("game_id", g.id)
+      : Promise.resolve({ data: null }),
+  ]);
+  const vpDeltas: Record<string, number> = {};
+  (sbrs ?? []).forEach((r) => {
+    if (!r.player_name || r.elo_delta_overall === null || r.elo_delta_overall === undefined) return;
+    vpDeltas[r.player_name.toLowerCase().trim()] = Number(r.elo_delta_overall);
+  });
+  const tmap: Record<string, RatingTotals> = {};
+  keys.forEach((k) => (tmap[k] = { version: null, overall: null, vp: null }));
+  (prs ?? []).forEach((r) => {
+    if (!r.player_key) return;
+    const k = r.player_key.toLowerCase().trim();
+    if (!tmap[k]) tmap[k] = { version: null, overall: null, vp: null };
+    if (r.game_version === "overall") tmap[k].overall = Number(r.elo);
+    else if (r.game_version === g.game_version) tmap[k].version = Number(r.elo);
+  });
+  (sbrats ?? []).forEach((r) => {
+    if (!r.player_key) return;
+    const k = r.player_key.toLowerCase().trim();
+    if (!tmap[k]) tmap[k] = { version: null, overall: null, vp: null };
+    if (r.overall_vp_elo !== null && r.overall_vp_elo !== undefined) tmap[k].vp = Number(r.overall_vp_elo);
+  });
+  let league = NO_LEAGUE;
+  if (g.is_league) {
+    const drows = (ds ?? []) as unknown as { player_key: string; season: number; elo_delta: number; rank_before: number | null; rank_after: number | null }[];
+    let season: number | null = drows[0]?.season ?? null;
+    if (season == null) season = lobbyRow?.season_num ?? lobbyRow?.season_id ?? null;
+    const deltas: Record<string, number> = {};
+    const ranks: Record<string, LeagueRankSnapshot> = {};
+    drows.forEach((d) => {
+      const playerKey = d.player_key.toLowerCase().trim();
+      deltas[playerKey] = Number(d.elo_delta);
+      ranks[playerKey] = { rank_before: d.rank_before, rank_after: d.rank_after };
+    });
+    const totalsL: Record<string, number> = {};
+    if (season != null) {
+      const { data: lr } = await supabase.from("player_league_ratings").select("player_key,elo").eq("season", season).in("player_key", keys);
+      (lr ?? []).forEach((r) => (totalsL[r.player_key.toLowerCase().trim()] = Number(r.elo)));
+    }
+    league = { season, deltas, totals: totalsL, ranks };
+  }
+  return { vpDeltas, totals: tmap, linkedLobby: lobbyRow ?? null, league };
+}
+
 function MatchDetailsPage() {
   const { matchId } = Route.useParams();
-  const [game, setGame] = useState<GameRow | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFoundState, setNotFoundState] = useState(false);
+  const queryClient = useQueryClient();
+  // Cached for a minute, so going back and forth between the match list and a match is instant.
+  const matchQuery = useQuery({ queryKey: ["match-detail", matchId], queryFn: () => loadMatch(matchId), staleTime: 60_000 });
+  const game = matchQuery.data ?? null;
+  const loading = matchQuery.isPending;
+  const notFoundState = !loading && !game;
+  const extrasQuery = useQuery({
+    queryKey: ["match-extras", game?.id ?? "", game?.game_version ?? "", !!game?.is_league, game ? playerKeysOf(game).join("|") : ""],
+    queryFn: () => loadMatchExtras(game as GameRow),
+    enabled: !!game,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
+  });
+  const vpDeltas = extrasQuery.data?.vpDeltas ?? NO_DELTAS;
+  const totals = extrasQuery.data?.totals ?? NO_TOTALS;
+  const league = extrasQuery.data?.league ?? NO_LEAGUE;
+  const linkedLobby = extrasQuery.data?.linkedLobby ?? null;
   const [signedImg, setSignedImg] = useState<string | null>(null);
   const [imgLoading, setImgLoading] = useState(false);
-  const [vpDeltas, setVpDeltas] = useState<Record<string, number>>({});
-  const [totals, setTotals] = useState<Record<string, RatingTotals>>({});
   const [tourneyTable, setTourneyTable] = useState<{ round: string; table: string } | null>(null);
   const [canEdit, setCanEdit] = useState(false);
   const [isMatchStaff, setIsMatchStaff] = useState(false);
@@ -152,101 +254,15 @@ function MatchDetailsPage() {
   const { isContentCreator, isAdmin } = useRoles();
   const [revealed, setRevealed] = useState(false);
   const { showAll: showAllTracks, setShowAll: setShowAllTracks } = useShowAllRatingTracks();
-  const [league, setLeague] = useState<{ season: number | null; deltas: Record<string, number>; totals: Record<string, number>; ranks: Record<string, LeagueRankSnapshot> }>({ season: null, deltas: {}, totals: {}, ranks: {} });
-  const [linkedLobby, setLinkedLobby] = useState<{ id: number; is_league: boolean | null; season_num: number | null; season_id: number | null } | null>(null);
 
+  // After an edit, reload this match in place (the page stays mounted) and mark the match list as outdated.
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      // Note: no setLoading(true) here — background refreshes must not unmount
-      // the page (that would close the verification dialog mid-review).
-      const select =
-        "id, public_match_id, created_at, is_league, game_version, board_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, end_round, image_url, tournament_num, conflict_title, play_mode, youtube_url, ai_scan_status, ai_scan_summary, game_results(placement, player_name, leader_name, points, elo_delta, elo_delta_overall, spice, solaris, water, is_leaver, player_slot, turn_order, player_color, has_first_player, has_high_council, has_swordmaster, emperor_level, emperor_alliance, spacing_guild_level, spacing_guild_alliance, bene_gesserit_level, bene_gesserit_alliance, fremen_level, fremen_alliance)";
-      let q = supabase.from("games").select(select).limit(1);
-      q = UUID_RE.test(matchId)
-        ? q.or(`public_match_id.eq.${matchId},id.eq.${matchId}`)
-        : q.eq("public_match_id", matchId);
-      const { data } = await q.maybeSingle();
-      if (cancelled) return;
-      if (!data) {
-        setNotFoundState(true);
-        setLoading(false);
-        return;
-      }
-      const g = data as GameRow;
-      setGame(g);
-      setLoading(false);
-
-      // Fetch sandbox VP deltas + current totals for each player.
-      const keys = Array.from(new Set(g.game_results.map((r) => r.player_name.toLowerCase().trim())));
-      const [{ data: sbrs }, { data: prs }, { data: sbrats }, { data: lobbyRow }] = await Promise.all([
-        supabase
-          .from("sandbox_game_results")
-          .select("player_name, elo_delta_overall")
-          .eq("game_id", g.id),
-        supabase
-          .from("player_ratings")
-          .select("player_key, game_version, elo")
-          .in("player_key", keys)
-          .in("game_version", [g.game_version, "overall"]),
-        supabase
-          .from("sandbox_player_ratings")
-          .select("player_key, overall_vp_elo")
-          .in("player_key", keys),
-        supabase
-          .from("active_async_matches")
-          .select("id, is_league, season_num, season_id")
-          .eq("linked_game_id", g.id)
-          .maybeSingle(),
-      ]);
-      if (cancelled) return;
-      const vmap: Record<string, number> = {};
-      (sbrs ?? []).forEach((r) => {
-        if (!r.player_name || r.elo_delta_overall === null || r.elo_delta_overall === undefined) return;
-        vmap[r.player_name.toLowerCase().trim()] = Number(r.elo_delta_overall);
-      });
-      setVpDeltas(vmap);
-      const tmap: Record<string, RatingTotals> = {};
-      keys.forEach((k) => (tmap[k] = { version: null, overall: null, vp: null }));
-      (prs ?? []).forEach((r) => {
-        if (!r.player_key) return;
-        const k = r.player_key.toLowerCase().trim();
-        if (!tmap[k]) tmap[k] = { version: null, overall: null, vp: null };
-        if (r.game_version === "overall") tmap[k].overall = Number(r.elo);
-        else if (r.game_version === g.game_version) tmap[k].version = Number(r.elo);
-      });
-      (sbrats ?? []).forEach((r) => {
-        if (!r.player_key) return;
-        const k = r.player_key.toLowerCase().trim();
-        if (!tmap[k]) tmap[k] = { version: null, overall: null, vp: null };
-        if (r.overall_vp_elo !== null && r.overall_vp_elo !== undefined) tmap[k].vp = Number(r.overall_vp_elo);
-      });
-      setTotals(tmap);
-      setLinkedLobby(lobbyRow ?? null);
-      if (g.is_league) {
-        const { data: ds } = await supabase.from("league_match_rating_deltas" as never).select("player_key,season,elo_delta,rank_before,rank_after").eq("game_id", g.id);
-        const drows = (ds ?? []) as unknown as { player_key: string; season: number; elo_delta: number; rank_before: number | null; rank_after: number | null }[];
-        let season: number | null = drows[0]?.season ?? null;
-        if (season == null) season = lobbyRow?.season_num ?? lobbyRow?.season_id ?? null;
-        const deltas: Record<string, number> = {};
-        const ranks: Record<string, LeagueRankSnapshot> = {};
-        drows.forEach((d) => {
-          const playerKey = d.player_key.toLowerCase().trim();
-          deltas[playerKey] = Number(d.elo_delta);
-          ranks[playerKey] = { rank_before: d.rank_before, rank_after: d.rank_after };
-        });
-        const totalsL: Record<string, number> = {};
-        if (season != null) {
-          const { data: lr } = await supabase.from("player_league_ratings").select("player_key,elo").eq("season", season).in("player_key", keys);
-          (lr ?? []).forEach((r) => (totalsL[r.player_key.toLowerCase().trim()] = Number(r.elo)));
-        }
-        if (!cancelled) setLeague({ season, deltas, totals: totalsL, ranks });
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [matchId, reloadKey]);
+    if (reloadKey === 0) return;
+    void queryClient.invalidateQueries({ queryKey: ["match-detail", matchId] });
+    void queryClient.invalidateQueries({ queryKey: ["match-extras"] });
+    void queryClient.invalidateQueries({ queryKey: ["matches"], refetchType: "none" });
+    void queryClient.invalidateQueries({ queryKey: ["matches-recent"], refetchType: "none" });
+  }, [reloadKey, matchId, queryClient]);
 
   // Can the signed-in user edit this match? (admin or a participant)
   useEffect(() => {
