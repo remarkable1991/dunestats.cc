@@ -14,6 +14,43 @@ export type Database = {
   }
   public: {
     Tables: {
+      account_merges: {
+        Row: {
+          closed_email: string | null
+          closed_providers: string[]
+          closed_user_id: string
+          closed_username: string | null
+          created_at: string
+          id: string
+          kept_user_id: string
+          login_closed_at: string | null
+          moved: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          closed_email?: string | null
+          closed_providers?: string[]
+          closed_user_id: string
+          closed_username?: string | null
+          created_at?: string
+          id?: string
+          kept_user_id: string
+          login_closed_at?: string | null
+          moved?: NonNullable<Json>
+        }
+        Update: {
+          closed_email?: string | null
+          closed_providers?: string[]
+          closed_user_id?: string
+          closed_username?: string | null
+          created_at?: string
+          id?: string
+          kept_user_id?: string
+          login_closed_at?: string | null
+          moved?: NonNullable<Json>
+        }
+        Relationships: []
+      }
       active_async_matches: {
         Row: {
           auto_start_at: string | null
@@ -2410,6 +2447,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      account_merge_blocker: {
+        Args: { p_close: string; p_keep: string }
+        Returns: string
+      }
       admin_consolidate_player_records: {
         Args: {
           p_actor: string
@@ -2826,6 +2867,15 @@ export type Database = {
         Returns: Json
       }
       match_actor_name: { Args: { _uid: string }; Returns: string }
+      merge_user_accounts: {
+        Args: {
+          p_close: string
+          p_closed_email: string
+          p_closed_providers: string[]
+          p_keep: string
+        }
+        Returns: Json
+      }
       mm_fill_lobby: { Args: { p_id: number }; Returns: number }
       mm_join_queue: {
         Args: { p_duration_minutes: number; p_mode: string }
