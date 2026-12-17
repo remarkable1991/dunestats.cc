@@ -33,11 +33,11 @@
 - Lobby player substitution runs through the service-only `lfg_admin_substitute_player` RPC; it never rewrites Discord mappings, swaps only the replaced `player_ids` entry to the substitute's own mapped Discord ID when one exists, only name arrays (aligning `expected_player_keys` to the existing `player_ids` order for Discord seats), and SP transfers append compensating `sp_events` rows instead of editing originals.
 - Lobby-page result uploads scan and submit in place via `src/components/LobbyResultUpload.tsx`; per-player confidence comes from pure `src/lib/lobby-result-match.ts`, and any non-green match still submits but writes an `lfg_result_reviews` row for admins, so uncertain identities never block reporting.
 - All screenshot result uploads share `useUploaderIdentity`; any claimed IGN on the endboard suppresses the prompt, while unmatched uploaders explicitly choose a seat, claim an unclaimed IGN, or map a confusable OCR spelling to their own claimed IGN after the match is saved.
-- League leaderboard totals and view ranks use the pure `league-leaderboard` helper; seasonal ledger gains/loss magnitudes and post-filter sorting remain independently testable.
+- League leaderboard totals and view ranks use the pure `league-leaderboard` helper for testable gains/losses and sorting.
 - Donation administration uses main-admin server functions, while public submissions and sanitized leaderboard reads use caller-permission RPCs; raw donor records stay private and hidden amounts receive no public rank.
-- League sandbox season replays use pure browser-safe helpers and public read-only data; this keeps experiments instant and prevents simulated settings from writing official ratings.
+- League sandbox season replays use pure browser-safe helpers and public read-only data; simulations never write official ratings.
 
-- Stats and leaderboard views live in splat routes (`stats.$.tsx`, `leaderboard.$.tsx`): tabs are path segments, filters/sort/page are search params via `useSearchState` in `src/lib/url-state.ts`; this keeps every view shareable and bookmarkable.
+- Stats and leaderboard views live in splat routes (`stats.$.tsx`, `leaderboard.$.tsx`): tabs are path segments, filters/sort/page are search params via `useSearchState` in `src/lib/url-state.ts` for shareable views.
 - Stats format shortcuts derive settings from public League presets and apply one atomic URL update; selection is inferred from those settings so manual edits cannot leave a stale shortcut, and League membership remains independent.
 - Season-end events reuse tournament registration with season metadata and a season-based public URL; an ownership-aware database trigger enforces seasonal game eligibility on every write, while a shared cached public query supplies verified prize totals without exposing donor records.
 - Global function authentication uses attachBrowserAuth, which reads sessions only in the browser; public server-side loaders must not touch localStorage.
@@ -50,3 +50,4 @@
 - "Unknown leader": UI sentinel, NULL via `leaderForSave`.
 - Match fixes/recalculation: atomic main-admin RPCs rebuild pre-match Elo from deltas; later games unchanged.
 - League formats: `lib/league-formats.ts`; start-time trigger `lfg_league_format_at_start`; `/admin/formats` → `saveLeagueFormat`.
+- Account merge: `/merge-account`; HMAC proof of first session + service-only `merge_user_accounts`; needs both sessions.

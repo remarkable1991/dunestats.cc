@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
-import { Bell, User as UserIcon, UserPlus, BadgeCheck, Trophy, KeyRound, Link2, Gift, Copy } from "lucide-react";
+import { Bell, User as UserIcon, UserPlus, BadgeCheck, Trophy, KeyRound, Link2, Gift, Copy, Combine } from "lucide-react";
 import { loadChampions, type ChampionMap } from "@/lib/champions";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
@@ -127,7 +127,7 @@ function ProfileLanding() {
       options: { redirectTo: `${window.location.origin}/auth/callback?next=/profile` },
     });
     setLinkingGoogle(false);
-    if (error) toast.error(error.message);
+    if (error) toast.error(error.message.toLowerCase().includes("already") ? "This Google account already has its own profile. Use Merge accounts below to combine them." : error.message);
   };
 
   const linkDiscord = async () => {
@@ -142,7 +142,7 @@ function ProfileLanding() {
     if (error) {
       toast.error(
         error.message.toLowerCase().includes("already")
-          ? "This Discord account is already linked to another profile."
+          ? "This Discord account already has its own profile. Use Merge accounts below to combine them."
           : error.message,
       );
     }
@@ -263,6 +263,10 @@ function ProfileLanding() {
                 <UserPlus className="size-4" /> Claim your name
               </Link>
             </Button>
+            <p className="text-sm text-muted-foreground mt-4">
+              Already claimed a name with a different sign-in?{" "}
+              <Link to="/merge-account" className="text-sand underline underline-offset-2">Merge your accounts</Link>
+            </p>
           </Card>
         ) : (
           <div className="grid gap-3">
@@ -383,6 +387,21 @@ function ProfileLanding() {
           </div>
         </Card>
 
+
+        <Card className="p-5 border-border/60 bg-card/70 mt-6">
+          <div className="flex items-center gap-2 mb-3">
+            <Combine className="size-5 text-sand" />
+            <h2 className="font-display text-lg">Two accounts?</h2>
+          </div>
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+            <p className="text-sm text-muted-foreground min-w-0">
+              If you signed up twice, for example with email and with Discord, combine them so every sign-in opens the same account.
+            </p>
+            <Button asChild variant="outline" size="sm" className="shrink-0">
+              <Link to="/merge-account">Merge accounts</Link>
+            </Button>
+          </div>
+        </Card>
 
         {prefs && (
           <Card className="p-5 border-border/60 bg-card/70 mt-6">

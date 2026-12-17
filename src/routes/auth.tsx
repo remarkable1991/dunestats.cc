@@ -119,6 +119,11 @@ function Auth() {
             {mode === "signin" ? "Enter the Arena" : "Join the Arena"}
           </h1>
           <p className="text-sm text-muted-foreground text-center mb-6">Track your Dune Imperium matches.</p>
+          {search.next === "/merge-account" && (
+            <p role="status" className="text-sm text-center mb-6 rounded-md border border-sand/50 bg-sand/10 p-3">
+              Merging accounts: sign in with your <strong>other</strong> account now. That account is the one you keep.
+            </p>
+          )}
 
           <Button onClick={handleGoogle} disabled={loading} variant="outline" className="w-full mb-2">
             Continue with Google

@@ -63,3 +63,8 @@
 - [x] Home counters cached for five minutes; trend charts fetch all pages at once.
 - [x] Match pages cached for a minute and refreshed in place after edits.
 - [ ] Verify editing a match while signed in — blocked because the user-managed Supabase project cannot supply a browser test session.
+
+# Account merging
+
+- [x] /merge-account: sign in to both accounts, review, merge; database move dry-run on two real accounts and rolled back.
+- [ ] Verify a full merge and reconnecting Discord/Google while signed in — blocked because the user-managed Supabase project cannot supply a browser test session.

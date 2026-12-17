@@ -16,6 +16,7 @@ import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as FormatsRouteImport } from './routes/formats'
 import { Route as LfgRouteImport } from './routes/lfg'
 import { Route as MatchesRouteImport } from './routes/matches'
+import { Route as MergeAccountRouteImport } from './routes/merge-account'
 import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as ProfileRouteImport } from './routes/profile'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
@@ -92,6 +93,11 @@ const LfgRoute = LfgRouteImport.update({
 const MatchesRoute = MatchesRouteImport.update({
   id: '/matches',
   path: '/matches',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const MergeAccountRoute = MergeAccountRouteImport.update({
+  id: '/merge-account',
+  path: '/merge-account',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PrivacyRoute = PrivacyRouteImport.update({
@@ -315,6 +321,7 @@ export interface FileRoutesByFullPath {
   '/formats': typeof FormatsRoute
   '/lfg': typeof LfgRoute
   '/matches': typeof MatchesRoute
+  '/merge-account': typeof MergeAccountRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -366,6 +373,7 @@ export interface FileRoutesByTo {
   '/formats': typeof FormatsRoute
   '/lfg': typeof LfgRoute
   '/matches': typeof MatchesRoute
+  '/merge-account': typeof MergeAccountRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -418,6 +426,7 @@ export interface FileRoutesById {
   '/formats': typeof FormatsRoute
   '/lfg': typeof LfgRoute
   '/matches': typeof MatchesRoute
+  '/merge-account': typeof MergeAccountRoute
   '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
   '/reset-password': typeof ResetPasswordRoute
@@ -471,6 +480,7 @@ export interface FileRouteTypes {
     | '/formats'
     | '/lfg'
     | '/matches'
+    | '/merge-account'
     | '/privacy'
     | '/profile'
     | '/reset-password'
@@ -522,6 +532,7 @@ export interface FileRouteTypes {
     | '/formats'
     | '/lfg'
     | '/matches'
+    | '/merge-account'
     | '/privacy'
     | '/profile'
     | '/reset-password'
@@ -573,6 +584,7 @@ export interface FileRouteTypes {
     | '/formats'
     | '/lfg'
     | '/matches'
+    | '/merge-account'
     | '/privacy'
     | '/profile'
     | '/reset-password'
@@ -625,6 +637,7 @@ export interface RootRouteChildren {
   FormatsRoute: typeof FormatsRoute
   LfgRoute: typeof LfgRoute
   MatchesRoute: typeof MatchesRoute
+  MergeAccountRoute: typeof MergeAccountRoute
   PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
@@ -718,6 +731,13 @@ declare module '@tanstack/react-router' {
       path: '/matches'
       fullPath: '/matches'
       preLoaderRoute: typeof MatchesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/merge-account': {
+      id: '/merge-account'
+      path: '/merge-account'
+      fullPath: '/merge-account'
+      preLoaderRoute: typeof MergeAccountRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/privacy': {
@@ -1025,6 +1045,7 @@ const rootRouteChildren: RootRouteChildren = {
   FormatsRoute: FormatsRoute,
   LfgRoute: LfgRoute,
   MatchesRoute: MatchesRoute,
+  MergeAccountRoute: MergeAccountRoute,
   PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
   ResetPasswordRoute: ResetPasswordRoute,
