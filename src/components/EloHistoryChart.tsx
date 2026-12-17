@@ -3,6 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { Card } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { useQuery } from "@tanstack/react-query";
+import { fetchAllPages } from "@/lib/paged-fetch";
+import { fetchHistoryBatches } from "@/lib/elo-history-data";
 import {
   CartesianGrid,
   Line,
@@ -131,28 +133,29 @@ const NO_PRESETS: LeagueFormatPreset[] = [];
 /** Everything the chart needs for one player, cached so a remount or return visit does not reload it. */
 async function loadEloHistory(playerKey: string) {
   const [deltas, presets, mine] = await Promise.all([
-    supabase.from("league_match_rating_deltas").select("game_id, season, elo_delta, rank_before, rank_after").eq("player_key", playerKey).limit(2000),
+    fetchAllPages<LeagueDelta>((from, to, withCount) => supabase.from("league_match_rating_deltas").select("game_id, season, elo_delta, rank_before, rank_after", withCount ? { count: "exact" } : undefined).eq("player_key", playerKey).order("game_id").order("season").range(from, to)),
     supabase.from("league_presets").select("id, name, start_date, end_date, expansions").order("start_date", { ascending: true }),
-    supabase.from("game_results").select("game_id").ilike("player_name", playerKey).limit(2000),
+    fetchAllPages<{ game_id: string }>((from, to, withCount) => supabase.from("game_results").select("game_id", withCount ? { count: "exact" } : undefined).ilike("player_name", playerKey).order("id").range(from, to)),
   ]);
-  const leagueDeltas = (deltas.data ?? []) as LeagueDelta[];
+  if (presets.error) throw presets.error;
+  const leagueDeltas = deltas;
   const leaguePresets = (presets.data ?? []) as LeagueFormatPreset[];
-  const ids = Array.from(new Set((mine.data ?? []).map((row) => row.game_id)));
+  const ids = Array.from(new Set(mine.map((row) => row.game_id)));
   if (!ids.length) return { games: NO_GAMES, vpDeltas: NO_VP_DELTAS, leagueDeltas, leaguePresets };
-  const [{ data: gs }, { data: sb }] = await Promise.all([
-    supabase
+  const [gs, sb] = await Promise.all([
+    fetchHistoryBatches(ids, (batch) => supabase
       .from("games")
       .select(
         "id, public_match_id, created_at, game_version, board_version, has_rise_of_ix, has_epic_mode, has_immortality, has_base_leaders, game_results(placement, player_name, leader_name, points, elo_delta, elo_delta_overall)",
       )
-      .in("id", ids)
-      .order("created_at", { ascending: true }),
-    supabase.from("sandbox_game_results").select("game_id, player_name, elo_delta_overall").in("game_id", ids),
+      .in("id", batch)
+      .order("created_at", { ascending: true })),
+    fetchHistoryBatches(ids, (batch) => supabase.from("sandbox_game_results").select("game_id, player_name, elo_delta_overall").in("game_id", batch)),
   ]);
-  const games = ((gs ?? []) as unknown as Array<Game & { game_results: Participant[] }>).map((game) => ({
+  const games = (gs as unknown as Array<Game & { game_results: Participant[] }>).map((game) => ({
     ...game,
     results: game.game_results ?? [],
-  }));
+  })).sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime() || a.id.localeCompare(b.id));
   const vpDeltas: Record<string, number> = {};
   for (const row of sb ?? []) {
     if (!row.game_id || !row.player_name || row.elo_delta_overall == null) continue;
@@ -390,6 +393,11 @@ export function EloHistoryChart({ playerKey, leagueOnly = false, leagueSeason = 
       <Card className="p-4 border-border/60 bg-card/70">
         {loading ? (
           <p className="text-muted-foreground text-sm py-10 text-center">Loading rating history…</p>
+        ) : historyQuery.isError ? (
+          <div className="text-sm py-10 text-center space-y-3">
+            <p className="text-muted-foreground">Rating history could not be loaded. Please try again.</p>
+            <button type="button" className="text-sand underline" onClick={() => void historyQuery.refetch()}>Retry rating history</button>
+          </div>
         ) : chartData.length === 0 ? (
           <p className="text-muted-foreground text-sm py-10 text-center">
             {metric === "rank" ? "No recorded League ranks in this window." : "No rated games in this window."}
