@@ -48,6 +48,6 @@
 - League void votes: `*_for(p_uid)` RPCs derive the seat; advisory.
 - Overdue League: `/lfg/$id/manualreport` only; server checks seat/LFG admin; stats only prefill.
 - "Unknown leader": UI sentinel, NULL via `leaderForSave`.
-- Match fixes/recalculation: atomic main-admin RPCs rebuild pre-match Elo from deltas; later games unchanged.
+- Match fixes: atomic main-admin RPCs rebuild pre-match Elo from deltas; later games unchanged.
 - League formats: `lib/league-formats.ts`; start-time trigger `lfg_league_format_at_start`; `/admin/formats` → `saveLeagueFormat`.
-- Account merge: `/merge-account`; HMAC proof of first session + service-only `merge_user_accounts`; needs both sessions.
+- Account merge: `/merge-account`; HMAC proof of first session + service-only `merge_user_accounts`.
