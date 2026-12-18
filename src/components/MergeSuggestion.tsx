@@ -68,20 +68,20 @@ export function MergeSuggestion() {
 
   return (
     <Dialog open onOpenChange={(o) => { if (!o) dismiss(false); }}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="grid-cols-[minmax(0,1fr)] sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Users className="size-5 shrink-0" /> Do you have two accounts?</DialogTitle>
           <DialogDescription>
-            This browser was recently signed in as <span className="font-semibold text-foreground break-all">{name}</span>, but the account you are using now has no claimed in-game name.
+            This browser was recently signed in as <span className="font-semibold text-foreground break-words">{name}</span>, but the account you are using now has no claimed in-game name.
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
           If both are yours, merge them to keep your games, ratings and SP together. You will be asked to sign in to the other account first; nothing is merged automatically.
         </p>
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2">
           <Button asChild><Link to={MERGE_PATH} onClick={() => dismiss(false)}>Merge accounts</Link></Button>
           <Button variant="outline" onClick={() => dismiss(false)}>Not now</Button>
-          <Button variant="ghost" onClick={() => dismiss(true)}>That's not me — don't ask again on this device</Button>
+          <Button variant="ghost" className="h-auto whitespace-normal py-2" onClick={() => dismiss(true)}>That's not me — don't ask again on this device</Button>
         </div>
       </DialogContent>
     </Dialog>
