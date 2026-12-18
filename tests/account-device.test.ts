@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dismissMergeHint, mergeHint, nextDeviceAccount, readDeviceAccount, readDismissals } from "../src/lib/account-device";
+import { discordLinkedPlayer, mergeSuggestion, dismissMergeHint, mergeHint, nextDeviceAccount, readDeviceAccount, readDismissals } from "../src/lib/account-device";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;
@@ -40,5 +40,29 @@ describe("same-device merge suggestion", () => {
     expect(readDeviceAccount(JSON.stringify({ userId: "x" }), NOW)).toBeNull();
     expect(readDismissals("[1]")).toEqual({});
     expect(readDismissals(JSON.stringify({ a: null, b: 5, c: "x" }))).toEqual({ a: null, b: 5 });
+  });
+
+  it("suggests merging on any device when the Discord sign-in is linked to a player another account claimed", () => {
+    const maps = [{ player_key: "jamil", display_name: "Jamil", claimed_by: null }];
+    const ratings = [
+      { player_key: "jamil", display_name: "Jamil", claimed_by: "main", games_played: 40 },
+      { player_key: "someone", display_name: "Someone", claimed_by: "x", games_played: 900 },
+    ];
+    const player = discordLinkedPlayer("other", maps, ratings);
+    expect(player).toBe("Jamil");
+    expect(mergeSuggestion({ userId: "other", claimedNames: [], device: null, dismissals: {}, now: NOW, discordPlayer: player })).toEqual({ name: "Jamil", source: "discord" });
+    expect(mergeSuggestion({ userId: "other", claimedNames: [], device, dismissals: {}, now: NOW, discordPlayer: player })).toEqual({ name: "Jamil", source: "discord" });
+    expect(mergeSuggestion({ userId: "other", claimedNames: [], device, dismissals: {}, now: NOW, discordPlayer: null })).toEqual({ name: "Shipitholla", source: "device" });
+  });
+
+  it("does not suggest a Discord merge for an unclaimed player, the account's own player, or a dismissed reminder", () => {
+    const maps = [{ player_key: "jamil", display_name: "Jamil", claimed_by: null }];
+    expect(discordLinkedPlayer("other", maps, [])).toBeNull();
+    expect(discordLinkedPlayer("other", maps, [{ player_key: "jamil", display_name: "Jamil", claimed_by: null, games_played: 3 }])).toBeNull();
+    expect(discordLinkedPlayer("main", maps, [{ player_key: "jamil", display_name: "Jamil", claimed_by: "main", games_played: 3 }])).toBeNull();
+    expect(discordLinkedPlayer("other", [], [{ player_key: "jamil", display_name: "Jamil", claimed_by: "main", games_played: 3 }])).toBeNull();
+    const never = dismissMergeHint({}, "other", NOW, true);
+    expect(mergeSuggestion({ userId: "other", claimedNames: [], device: null, dismissals: never, now: NOW, discordPlayer: "Jamil" })).toBeNull();
+    expect(mergeSuggestion({ userId: "other", claimedNames: ["Jamil"], device: null, dismissals: {}, now: NOW, discordPlayer: "Jamil" })).toBeNull();
   });
 });

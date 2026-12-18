@@ -73,3 +73,8 @@
 
 - [x] Remember the last account with a claimed name in this browser and suggest merging when an account without one signs in; snooze and never-ask options; five rule tests and desktop/phone check with a simulated sign-in.
 - [ ] Verify with two real accounts on one device — blocked because the user-managed Supabase project cannot supply a browser test session.
+
+# Discord-linked merge reminder
+
+- [x] Show the merge pop-up on any device when the Discord sign-in is linked to a player claimed by another account.
+- [ ] Verify with a real Discord sign-in — blocked because the user-managed Supabase project cannot supply a browser test session.

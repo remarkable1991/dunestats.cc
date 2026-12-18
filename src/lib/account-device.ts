@@ -47,22 +47,59 @@ export function nextDeviceAccount(current: DeviceAccount | null, userId: string,
   return name ? { userId, name, seenAt: now } : current;
 }
 
-/** The remembered in-game name to suggest merging with, or null when no suggestion applies. */
-export function mergeHint(input: {
+type HintInput = {
   userId: string | null;
   claimedNames: string[] | null;
   device: DeviceAccount | null;
   dismissals: MergeHintDismissals;
   now: number;
-}): string | null {
-  const { userId, claimedNames, device, dismissals, now } = input;
-  if (!userId || !claimedNames || claimedNames.length > 0) return null;
-  if (!device || device.userId === userId) return null;
+};
+
+/** True when the signed-in account has no claimed name and has not hidden the reminder. */
+function mayHint({ userId, claimedNames, dismissals, now }: HintInput): boolean {
+  if (!userId || !claimedNames || claimedNames.length > 0) return false;
   if (userId in dismissals) {
     const until = dismissals[userId];
-    if (until == null || until > now) return null;
+    if (until == null || until > now) return false;
   }
+  return true;
+}
+
+/** The remembered in-game name to suggest merging with, or null when no suggestion applies. */
+export function mergeHint(input: HintInput): string | null {
+  const { userId, device } = input;
+  if (!mayHint(input) || !device || device.userId === userId) return null;
   return device.name;
+}
+
+export type DiscordMapRow = { player_key: string | null; display_name: string | null; claimed_by: string | null };
+export type ClaimedRatingRow = { player_key: string; display_name: string | null; claimed_by: string | null; games_played: number | null };
+
+/**
+ * The player this account's Discord sign-in is linked to when another account has claimed that
+ * player. Only the Discord account id links them; a matching Discord handle never does.
+ */
+export function discordLinkedPlayer(userId: string, maps: DiscordMapRow[], ratings: ClaimedRatingRow[]): string | null {
+  const keys = new Set(maps.map((m) => m.player_key).filter((k): k is string => !!k));
+  const claimed = ratings
+    .filter((r) => keys.has(r.player_key) && !!r.claimed_by)
+    .sort((a, b) => (b.games_played ?? 0) - (a.games_played ?? 0));
+  // Already claimed by this account: one person, one account, nothing to merge.
+  if (claimed.some((r) => r.claimed_by === userId) || maps.some((m) => m.claimed_by === userId)) return null;
+  const rating = claimed[0];
+  if (rating) return rating.display_name?.trim() || rating.player_key;
+  const map = maps.find((m) => !!m.claimed_by && (m.display_name?.trim() || m.player_key));
+  return map ? map.display_name?.trim() || map.player_key : null;
+}
+
+export type MergeSuggestionReason = { name: string; source: "discord" | "device" };
+
+/** Which merge suggestion to show: a Discord link to a claimed player works on any device and wins over the same-device memory. */
+export function mergeSuggestion(input: HintInput & { discordPlayer: string | null }): MergeSuggestionReason | null {
+  if (!mayHint(input)) return null;
+  if (input.discordPlayer) return { name: input.discordPlayer, source: "discord" };
+  const name = mergeHint(input);
+  return name ? { name, source: "device" } : null;
 }
 
 export function dismissMergeHint(dismissals: MergeHintDismissals, userId: string, now: number, forever: boolean): MergeHintDismissals {

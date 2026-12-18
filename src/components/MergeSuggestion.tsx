@@ -6,7 +6,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
-  DEVICE_ACCOUNT_KEY, MERGE_HINT_DISMISS_KEY, dismissMergeHint, mergeHint, nextDeviceAccount,
+  DEVICE_ACCOUNT_KEY, MERGE_HINT_DISMISS_KEY, discordLinkedPlayer, dismissMergeHint, mergeSuggestion, nextDeviceAccount,
   readDeviceAccount, readDismissals, type DeviceAccount, type MergeHintDismissals,
 } from "@/lib/account-device";
 import { MERGE_PATH } from "@/lib/account-merge";
@@ -20,10 +20,24 @@ function load(key: string) {
   try { return window.localStorage.getItem(key); } catch { return null; }
 }
 
-/** Suggests merging when this browser was used by an account with a claimed name and the current account has none. */
+type Identity = { provider: string; id?: string; identity_data?: Record<string, unknown> | null };
+
+/** The Discord account id behind this sign-in, taken from the verified session and never from typed text. */
+function discordIdOf(identities: Identity[] | undefined): string | null {
+  const d = identities?.find((i) => i.provider === "discord");
+  if (!d) return null;
+  const id = d.identity_data?.["provider_id"] ?? d.identity_data?.["sub"] ?? d.id;
+  return typeof id === "string" && /^\d{5,}$/.test(id) ? id : null;
+}
+
+/**
+ * Suggests merging when the current account has no claimed name and either its Discord sign-in is
+ * linked to a player another account claimed, or this browser was used by an account with a claimed name.
+ */
 export function MergeSuggestion() {
   const { pathname } = useLocation();
   const [userId, setUserId] = useState<string | null>(null);
+  const [discordId, setDiscordId] = useState<string | null>(null);
   const [device, setDevice] = useState<DeviceAccount | null>(null);
   const [dismissals, setDismissals] = useState<MergeHintDismissals>({});
   const [now, setNow] = useState(0);
@@ -32,8 +46,12 @@ export function MergeSuggestion() {
     setNow(Date.now());
     setDevice(readDeviceAccount(load(DEVICE_ACCOUNT_KEY), Date.now()));
     setDismissals(readDismissals(load(MERGE_HINT_DISMISS_KEY)));
-    void supabase.auth.getSession().then(({ data }) => setUserId(data.session?.user.id ?? null));
-    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => setUserId(s?.user.id ?? null));
+    const apply = (user: { id: string; identities?: Identity[] } | null | undefined) => {
+      setUserId(user?.id ?? null);
+      setDiscordId(discordIdOf(user?.identities));
+    };
+    void supabase.auth.getSession().then(({ data }) => apply(data.session?.user));
+    const { data: sub } = supabase.auth.onAuthStateChange((_e, s) => apply(s?.user));
     return () => sub.subscription.unsubscribe();
   }, []);
 
@@ -48,6 +66,22 @@ export function MergeSuggestion() {
     },
   });
 
+  const unclaimed = !!claimedNames && claimedNames.length === 0;
+  const { data: discordPlayer = null } = useQuery({
+    queryKey: ["merge-discord-player", userId, discordId],
+    enabled: !!userId && !!discordId && unclaimed,
+    staleTime: 5 * 60_000,
+    queryFn: async () => {
+      const { data: maps, error } = await supabase.from("player_discord_map").select("player_key,display_name,claimed_by").eq("discord_user_id", discordId!);
+      if (error) throw error;
+      const keys = [...new Set((maps ?? []).map((m) => m.player_key).filter((k): k is string => !!k))];
+      if (!keys.length) return discordLinkedPlayer(userId!, maps ?? [], []);
+      const { data: ratings, error: e2 } = await supabase.from("player_ratings").select("player_key,display_name,claimed_by,games_played").in("player_key", keys).not("claimed_by", "is", null);
+      if (e2) throw e2;
+      return discordLinkedPlayer(userId!, maps ?? [], ratings ?? []);
+    },
+  });
+
   useEffect(() => {
     if (!userId || !claimedNames || !now) return;
     const next = nextDeviceAccount(device, userId, claimedNames, Date.now());
@@ -57,8 +91,9 @@ export function MergeSuggestion() {
     }
   }, [userId, claimedNames, device, now]);
 
-  const name = now && !QUIET_PATHS.some((p) => pathname.startsWith(p)) ? mergeHint({ userId, claimedNames, device, dismissals, now }) : null;
-  if (!name || !userId) return null;
+  const hint = now && !QUIET_PATHS.some((p) => pathname.startsWith(p)) ? mergeSuggestion({ userId, claimedNames, device, dismissals, now, discordPlayer }) : null;
+  if (!hint || !userId) return null;
+  const { name } = hint;
 
   const dismiss = (forever: boolean) => {
     const next = dismissMergeHint(dismissals, userId, Date.now(), forever);
@@ -72,7 +107,11 @@ export function MergeSuggestion() {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2"><Users className="size-5 shrink-0" /> Do you have two accounts?</DialogTitle>
           <DialogDescription>
-            This browser was recently signed in as <span className="font-semibold text-foreground break-words">{name}</span>, but the account you are using now has no claimed in-game name.
+            {hint.source === "discord" ? (
+              <>Your Discord sign-in is linked to <span className="font-semibold text-foreground break-words">{name}</span>, but that in-game name is claimed by a different account than the one you are using now.</>
+            ) : (
+              <>This browser was recently signed in as <span className="font-semibold text-foreground break-words">{name}</span>, but the account you are using now has no claimed in-game name.</>
+            )}
           </DialogDescription>
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
@@ -81,7 +120,7 @@ export function MergeSuggestion() {
         <div className="flex min-w-0 flex-col gap-2">
           <Button asChild><Link to={MERGE_PATH} onClick={() => dismiss(false)}>Merge accounts</Link></Button>
           <Button variant="outline" onClick={() => dismiss(false)}>Not now</Button>
-          <Button variant="ghost" className="h-auto whitespace-normal py-2" onClick={() => dismiss(true)}>That's not me — don't ask again on this device</Button>
+          <Button variant="ghost" className="h-auto whitespace-normal py-2" onClick={() => dismiss(true)}>{hint.source === "discord" ? "That's not my account — don't ask again on this device" : "That's not me — don't ask again on this device"}</Button>
         </div>
       </DialogContent>
     </Dialog>
