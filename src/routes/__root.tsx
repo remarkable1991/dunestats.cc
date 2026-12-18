@@ -20,6 +20,7 @@ import { LeagueVoidPrompt } from "@/components/LeagueVoid";
 import { usePresenceHeartbeat } from "@/hooks/use-presence";
 import { useSpReferralRedeem } from "@/hooks/use-sp-referral";
 import { Footer } from "@/components/Footer";
+import { MergeSuggestion } from "@/components/MergeSuggestion";
 
 function NotFoundComponent() {
   return (
@@ -179,6 +180,7 @@ function RootComponent() {
       <LfgAlertListener />
       <OverdueLeaguePrompt />
       <LeagueVoidPrompt />
+      <MergeSuggestion />
       <Toaster />
     </QueryClientProvider>
   );
