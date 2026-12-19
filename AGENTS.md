@@ -49,6 +49,6 @@
 - Overdue League: `/lfg/$id/manualreport` only; server checks seat/LFG admin; stats only prefill.
 - "Unknown leader": UI sentinel, NULL via `leaderForSave`.
 - Match fixes: atomic main-admin RPCs rebuild pre-match Elo from deltas; later games unchanged.
-- League formats: `lib/league-formats.ts`; start-time trigger `lfg_league_format_at_start`; `/admin/formats` → `saveLeagueFormat`.
-- Account merge: `/merge-account`; HMAC proof of first session + service-only `merge_user_accounts`.
-- League stars: pure `lib/league-stars.ts`, computed on read from public League rows; no stored state.
+- League formats: `lib/league-formats.ts`; trigger `lfg_league_format_at_start`; `/admin/formats`.
+- Account merge: `/merge-account`; HMAC proof + `merge_user_accounts`.
+- League stars: pure `lib/league-stars.ts`; computed on read.
