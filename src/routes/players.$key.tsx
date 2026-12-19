@@ -21,6 +21,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from "@/components/ui/select";
 import { AchievementBadge, ratio, type Achievement } from "@/components/AchievementBadge";
 import { LeagueRankMovement } from "@/components/LeagueRankMovement";
+import { LeagueStarsCard } from "@/components/LeagueStarsCard";
 import type { LeagueRankSnapshot } from "@/lib/league-rank-history";
 import { getDonatorStatus } from "@/lib/donations.functions";
 
@@ -770,6 +771,8 @@ function ProfilePage() {
             <AccountConsolidation target={ratings.find((r) => r.claimed_by)?.claimed_by ?? null} name={displayName} />
 
             <EloHistoryChart playerKey={playerKey} leagueOnly={leagueOnly} leagueSeason={leagueOnly ? leagueSeason : null} />
+
+            <LeagueStarsCard playerKey={playerKey} season={leagueSeason} />
 
             {achievements.length > 0 && (
               <section id="achievements" className="mb-8 scroll-mt-24">

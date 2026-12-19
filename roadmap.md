@@ -78,3 +78,8 @@
 
 - [x] Show the merge pop-up on any device when the Discord sign-in is linked to a player claimed by another account.
 - [ ] Verify with a real Discord sign-in — blocked because the user-managed Supabase project cannot supply a browser test session.
+
+# League season stars
+
+- [x] Season stars card on player profiles: per-format, leader-set and community goals with a five-tier season rank; ten rule tests, checked on nine real profiles and at phone width.
+- [ ] Rank thresholds: Equality (215), Shipitholla (211), Sethiak98 (194) and TusharV (186) are already Platinum in week 7 — waiting on the user's decision whether to raise them.
