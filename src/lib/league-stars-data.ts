@@ -16,7 +16,7 @@ export async function fetchLeagueStarsData(playerKey: string, season: number): P
         .eq("season", season)
         .order("game_id")
         .range(from, to)),
-    supabase.from("league_presets").select("id, name, start_date, end_date").order("start_date"),
+    supabase.from("league_presets").select("id, name, start_date, end_date, board_type, expansions").order("start_date"),
   ]);
   if (presets.error) throw presets.error;
   const ids = mine.map((row) => row.game_id);

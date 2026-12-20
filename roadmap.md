@@ -83,3 +83,9 @@
 
 - [x] Season stars card on player profiles: per-format, leader-set and community goals with a five-tier season rank; ten rule tests, checked on nine real profiles and at phone width.
 - [ ] Rank thresholds: Equality (215), Shipitholla (211), Sethiak98 (194) and TusharV (186) are already Platinum in week 7 — waiting on the user's decision whether to raise them.
+
+# League stars daily and leader guidance
+
+- [x] Add distinct-day and streak goals and current streak; 25 focused star/format tests pass.
+- [x] Show separate played/won leader progress with hover/focus/tap explanations, legal current-format tips, and top-three rival links.
+- [x] Check Shipitholla’s public profile on desktop and at 353px, including tooltip interaction and no overflow; build OK.

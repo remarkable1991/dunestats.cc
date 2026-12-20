@@ -1,6 +1,6 @@
 import { leaguePresetSeason } from "./elo-history";
 import { LEADERS } from "./leaders";
-import { leagueFormatAt, leagueGameStart, type LeaderGroup } from "./league-formats";
+import { leagueFormatAt, leagueFormatLeaders, leagueGameStart, type LeaderGroup } from "./league-formats";
 
 export type StarTierName = "Bronze" | "Silver" | "Gold" | "Platinum";
 export type StarTier = { tier: StarTierName; at: number; stars: number };
@@ -24,6 +24,8 @@ export const FORMAT_PLAYED_TIERS = tiers(FOUR, [1, 5, 10, 20], STARS);
 export const FORMAT_WIN_TIERS = tiers(FOUR, [1, 3, 6, 12], STARS);
 export const OPPONENT_TIERS = tiers(FOUR, [5, 15, 30, 50], STARS);
 export const RIVAL_TIERS = tiers(FOUR, [5, 10, 20, 35], STARS);
+export const ACTIVE_DAY_TIERS = tiers(FOUR, [3, 10, 25, 45], STARS);
+export const STREAK_TIERS = tiers(FOUR, [3, 7, 14, 21], STARS);
 const leaderPlayTiers = (n: number) => tiers(["Silver", "Gold", "Platinum"], [n, 2 * n, 3 * n], [3, 5, 10]);
 const leaderWinTiers = (n: number) => tiers(["Gold", "Platinum"], [n, 2 * n], [5, 10]);
 
@@ -88,7 +90,7 @@ export type StarGame = {
   opponents: string[];
 };
 
-export type StarFormatRow = { id: number; name: string; start_date: string; end_date: string };
+export type StarFormatRow = { id: number; name: string; start_date: string; end_date: string; board_type?: string; expansions?: string[] | null };
 
 export type StarFormat = {
   id: number;
@@ -120,7 +122,28 @@ export type LeagueStars = {
   leaderSets: StarLeaderSet[];
   community: StarGoal[];
   rivals: { key: string; games: number }[];
+  daily: { goals: StarGoal[]; activeDays: number; bestStreak: number; currentStreak: number };
+  tips: { name: string; plays: number; wins: number }[];
+  activeFormat: string | null;
 };
+
+/** Multiple games in one UTC day count once. Yesterday keeps a streak alive until today ends. */
+export function leagueDaily(games: readonly StarGame[], now: number) {
+  const dayMs = 86_400_000;
+  const today = Math.floor(now / dayMs);
+  const days = [...new Set(games.flatMap((game) => game.startedAt !== null && Number.isFinite(game.startedAt) && game.startedAt <= now
+    ? [Math.floor(game.startedAt / dayMs)] : []))].sort((a, b) => a - b);
+  let bestStreak = 0;
+  let run = 0;
+  let previous: number | null = null;
+  for (const day of days) {
+    run = previous !== null && day === previous + 1 ? run + 1 : 1;
+    bestStreak = Math.max(bestStreak, run);
+    previous = day;
+  }
+  const currentStreak = previous === today || previous === today - 1 ? run : 0;
+  return { activeDays: days.length, bestStreak, currentStreak };
+}
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
 
@@ -209,7 +232,19 @@ export function leagueStars(games: readonly StarGame[], formatRows: readonly Sta
     goal("rivals", "Rivalries", "Games against your three most-faced opponents", "rival game", rivals.reduce((sum, r) => sum + r.games, 0), RIVAL_TIERS),
   ];
 
-  const all = [...formats.flatMap((f) => [f.played, f.won]), ...leaderSets.flatMap((s) => [s.played, s.won]), ...community];
+  const dailyCounts = leagueDaily(games, now);
+  const daily = { ...dailyCounts, goals: [
+    goal("active-days", "Days played", "Distinct UTC days with a League game started this season", "day played", dailyCounts.activeDays, ACTIVE_DAY_TIERS),
+    goal("daily-streak", "Daily streak", "Your longest run of consecutive UTC days with a League game", "streak day", dailyCounts.bestStreak, STREAK_TIERS),
+  ] };
+  const activeRow = leagueFormatAt(rows, now);
+  const legal = activeRow?.board_type ? new Set(leagueFormatLeaders({ board_type: activeRow.board_type, expansions: activeRow.expansions ?? null })
+    .flatMap((set) => set.leaders).map((name) => LEADER_KEY.get(norm(name))).filter((name) => name !== undefined)) : new Set<string>();
+  const tips = leaderSets.flatMap((set) => set.leaders)
+    .filter((leader) => legal.has(leader.name) && (leader.plays < 3 || leader.wins < 2))
+    .sort((a, b) => Math.min(a.plays, 3) - Math.min(b.plays, 3) || Math.min(a.wins, 2) - Math.min(b.wins, 2) || a.name.localeCompare(b.name))
+    .slice(0, 3);
+  const all = [...formats.flatMap((f) => [f.played, f.won]), ...leaderSets.flatMap((s) => [s.played, s.won]), ...community, ...daily.goals];
   const stars = all.reduce((sum, g) => sum + g.stars, 0);
   const upcoming = STAR_RANKS.find((item) => stars < item.at) ?? null;
   return {
@@ -218,7 +253,8 @@ export function leagueStars(games: readonly StarGame[], formatRows: readonly Sta
     rank: starRank(stars),
     next: upcoming ? { rank: upcoming.rank, at: upcoming.at, missing: upcoming.at - stars } : null,
     games: games.length,
-    formats, leaderSets, community, rivals,
+    formats, leaderSets, community, rivals, daily, tips,
+    activeFormat: formats.find((format) => format.id === activeRow?.id)?.label ?? null,
   };
 }
 

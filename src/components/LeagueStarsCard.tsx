@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Star } from "lucide-react";
+import { Flame, Star } from "lucide-react";
 import { Card } from "@/components/ui/card";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { fetchLeagueStarsData } from "@/lib/league-stars-data";
 import { STAR_RANKS, leagueStars, type StarGoal, type StarRank } from "@/lib/league-stars";
 import { formatUtcDay } from "@/lib/league-formats";
@@ -59,6 +60,24 @@ function GoalRow({ goal }: { goal: StarGoal }) {
             : `${goal.toNextStar ?? 0} more for the next star`}
       </p>
     </div>
+  );
+}
+
+function LeaderProgress({ name, count, kind }: { name: string; count: number; kind: "played" | "won" }) {
+  const cap = kind === "played" ? 3 : 2;
+  const counting = Math.min(count, cap);
+  const explanation = `${name}: ${counting}/${cap} counting ${kind === "played" ? "plays" : "wins"}. ${counting === cap
+    ? `${kind === "played" ? "Play" : "Win"} goal complete for this leader.`
+    : `${cap - counting} more ${kind === "played" ? "plays" : "wins"} to complete this leader's ${kind === "played" ? "play" : "win"} progress.`} ${count} total ${kind}.`;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button type="button" aria-label={explanation} className={`rounded border px-1.5 py-0.5 text-xs tabular-nums focus-visible:ring-2 focus-visible:ring-ring ${kind === "played" ? "border-sand/40 bg-sand/10 text-sand" : "border-teal/40 bg-teal/10 text-teal"}`}>
+          {counting}/{cap} {kind}
+        </button>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-64">{explanation}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -180,7 +199,45 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
         <Link to="/formats" className="text-sand underline">Format schedule</Link>
       </p>
 
+      <h3 className="text-sm uppercase tracking-wide text-muted-foreground mb-2">Daily League play</h3>
+      <Card className="p-4 mb-4 border-border/60 bg-card/70">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mb-3 text-sm">
+          <span className="inline-flex items-center gap-1.5 text-sand"><Flame className="size-4" /> Current streak: {result.daily.currentStreak} {result.daily.currentStreak === 1 ? "day" : "days"}</span>
+          <span className="text-muted-foreground">Best: {result.daily.bestStreak} days · {result.daily.activeDays} days played</span>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {result.daily.goals.map((goal) => (
+            <div key={goal.id}>
+              <GoalRow goal={goal} />
+              <p className="mt-2 text-xs text-muted-foreground">{goal.tiers.map((tier) => `${tier.at} days: ★ ${tier.stars}`).join(" · ")}</p>
+            </div>
+          ))}
+        </div>
+        <p className="mt-3 text-xs text-muted-foreground">One day counts once, even with multiple games. Dates use the game start in UTC, not the upload date. Playing yesterday keeps your current streak alive today. Check-ins do not count.</p>
+      </Card>
+
       <h3 className="text-sm uppercase tracking-wide text-muted-foreground mb-2">Leaders</h3>
+      <p className="mb-3 text-xs text-muted-foreground"><span className="text-sand">Played</span> and <span className="text-teal">won</span> are separate goals. Hover or focus a count for details; tap it on a phone.</p>
+      {result.activeFormat && (
+        <Card className="p-4 mb-3 border-teal/30 bg-card/70">
+          <h4 className="font-display text-lg">Leaders to try next · {result.activeFormat}</h4>
+          {result.tips.length ? (
+            <ul className="mt-2 space-y-2 text-sm">
+              {result.tips.map((leader) => (
+                <li key={leader.name}>
+                  <span className="font-medium">{leader.name}</span>
+                  <p className="text-xs text-muted-foreground">
+                    {leader.plays < 3 ? `${3 - leader.plays} more ${3 - leader.plays === 1 ? "play" : "plays"} for full play progress` : "Play progress complete"}
+                    {" · "}{leader.wins < 2 ? `${2 - leader.wins} more ${2 - leader.wins === 1 ? "win" : "wins"} for full win progress` : "Win progress complete"}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mt-2 text-sm text-muted-foreground">All leaders in this format have full play and win progress.</p>}
+          <p className="mt-2 text-xs text-muted-foreground">Legal in the current format; least-played unfinished leaders come first. Each contributes to its own leader-set goals, which award stars gradually.</p>
+        </Card>
+      )}
+      <TooltipProvider delayDuration={150}>
       <div className="grid gap-3 lg:grid-cols-3 mb-4">
         {result.leaderSets.map((set) => (
           <Card key={set.group} className="p-4 border-border/60 bg-card/70">
@@ -193,11 +250,12 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
               <summary className="cursor-pointer text-xs text-sand">Show each leader</summary>
               <ul className="mt-2 space-y-1 text-xs">
                 {set.leaders.map((leader) => (
-                  <li key={leader.name} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-                    <span className={`truncate ${leader.plays ? "" : "text-muted-foreground"}`}>{leader.name}</span>
-                    <span className="shrink-0 tabular-nums text-muted-foreground">
-                      {leader.plays} played · {leader.wins} won
-                    </span>
+                  <li key={leader.name} className="min-w-0 flex flex-wrap items-center gap-x-2 gap-y-1 py-1">
+                    <span className={`min-w-0 grow ${leader.plays ? "" : "text-muted-foreground"}`}>{leader.name}</span>
+                    <div className="flex shrink-0 gap-1">
+                      <LeaderProgress name={leader.name} count={leader.plays} kind="played" />
+                      <LeaderProgress name={leader.name} count={leader.wins} kind="won" />
+                    </div>
                   </li>
                 ))}
               </ul>
@@ -205,6 +263,7 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
           </Card>
         ))}
       </div>
+      </TooltipProvider>
 
       <h3 className="text-sm uppercase tracking-wide text-muted-foreground mb-2">Community</h3>
       <Card className="p-4 border-border/60 bg-card/70">
@@ -213,6 +272,16 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
             <div key={goal.id} className="min-w-0">
               <GoalRow goal={goal} />
               <p className="mt-1 text-xs text-muted-foreground">{goal.hint}.</p>
+              {goal.id === "rivals" && result.rivals.length > 0 && (
+                <ul className="mt-3 space-y-1 text-sm" aria-label="Three most-faced opponents">
+                  {result.rivals.map((rival) => (
+                    <li key={rival.key} className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                      <Link to="/players/$key" params={{ key: rival.key }} className="truncate text-sand underline">{rival.key}</Link>
+                      <span className="text-xs text-muted-foreground">{rival.games} {rival.games === 1 ? "game" : "games"}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           ))}
         </div>

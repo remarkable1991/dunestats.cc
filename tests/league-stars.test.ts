@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FORMAT_PLAYED_TIERS, STAR_LEADERS, leagueStars, starGames, starRank, starsFor, type StarGame } from "../src/lib/league-stars";
+import { ACTIVE_DAY_TIERS, STREAK_TIERS, FORMAT_PLAYED_TIERS, STAR_LEADERS, leagueDaily, leagueStars, starGames, starRank, starsFor, type StarGame } from "../src/lib/league-stars";
 
 const formats = [
   { id: 5, name: "Season 1 Part 1", start_date: "2024-01-01T00:00:00Z", end_date: "2026-11-22T07:00:00Z" },
@@ -26,7 +26,9 @@ describe("League season stars", () => {
 
   it("rewards 10 games in each format more than 50 games in one", () => {
     const spread = at.flatMap((time) => many(10, time));
-    expect(total(spread)).toBe(36);
+    const result = leagueStars(spread, formats, 1, now);
+    expect(result.formats.reduce((sum, format) => sum + format.played.stars, 0)).toBe(36);
+    expect(total(spread)).toBeGreaterThan(total(many(50, at[0] ?? null)));
     expect(total(many(50, at[0] ?? null))).toBe(19);
   });
 
@@ -38,8 +40,8 @@ describe("League season stars", () => {
     expect(result.stars).toBe(2);
   });
 
-  it("has 289 stars in a four-format season", () => {
-    expect(leagueStars([], formats, 1, now).maxStars).toBe(289);
+  it("has 327 stars in a four-format season including two daily goals", () => {
+    expect(leagueStars([], formats, 1, now).maxStars).toBe(327);
   });
 
   it("counts leaders for their own set, capped at 3 games and 2 wins per leader", () => {
@@ -83,5 +85,42 @@ describe("League season stars", () => {
       { g: { started_at: "2026-12-12T00:00:00Z", created_at: "2026-12-11T00:00:00Z" } },
     );
     expect(games).toEqual([{ gameId: "g", startedAt: Date.parse("2026-12-12T00:00:00Z"), won: true, leader: "Paul Atreides", opponents: ["rival"] }]);
+  });
+
+  it("counts distinct UTC game-start days, not multiple games, unknown dates or future games", () => {
+    const dates = ["2026-12-16T00:01:00Z", "2026-12-16T23:59:00Z", "2026-12-17T00:00:00Z", "2026-12-20T00:00:00Z"];
+    const result = leagueDaily([...dates.map((date) => game(Date.parse(date))), game(null)], now);
+    expect(result).toEqual({ activeDays: 2, bestStreak: 2, currentStreak: 0 });
+  });
+
+  it("keeps a current streak from yesterday and resets after a missed UTC day without losing the best", () => {
+    const games = [16, 17, 18].map((day) => game(Date.parse(`2026-12-${day}T12:00:00Z`)));
+    expect(leagueDaily(games, now)).toEqual({ activeDays: 3, bestStreak: 3, currentStreak: 3 });
+    expect(leagueDaily(games, Date.parse("2026-12-20T00:00:00Z")).currentStreak).toBe(0);
+    expect(leagueDaily([...games, game(now)], now)).toEqual({ activeDays: 4, bestStreak: 4, currentStreak: 4 });
+  });
+
+  it("awards active-day goals at 3/10/25/45 and streak goals at 3/7/14/21 with gradual 1/3/5/10 payouts", () => {
+    expect([3, 10, 25, 45, 60].map((value) => starsFor(value, ACTIVE_DAY_TIERS))).toEqual([1, 4, 9, 19, 19]);
+    expect([3, 7, 14, 21, 30].map((value) => starsFor(value, STREAK_TIERS))).toEqual([1, 4, 9, 19, 19]);
+    const games = [16, 17, 18].map((day) => game(Date.parse(`2026-12-${day}T12:00:00Z`)));
+    expect(leagueStars(games, formats, 1, now).daily.goals.map((goal) => goal.stars)).toEqual([1, 1]);
+  });
+
+  it("suggests only legal unfinished leaders in the current format, least-played first", () => {
+    const rows = formats.map((format) => ({ ...format, board_type: "Base game", expansions: ["Rise of Ix"] }));
+    const games = many(3, at[2] ?? null, { leader: "Paul Atreides", won: true });
+    const result = leagueStars(games, rows, 1, now);
+    expect(result.activeFormat).toBe("Format 3");
+    expect(result.tips).toHaveLength(3);
+    for (const tip of result.tips) {
+      expect([...STAR_LEADERS.base, ...STAR_LEADERS.ix]).toContain(tip.name);
+      expect(tip.plays).toBe(0);
+      expect(tip.wins).toBe(0);
+      expect(tip.name).not.toBe("Paul Atreides");
+    }
+    const full = [...STAR_LEADERS.base, ...STAR_LEADERS.ix].flatMap((leader) => many(3, at[2] ?? null, { leader, won: true }));
+    expect(leagueStars(full, rows, 1, now).tips).toEqual([]);
+    expect(leagueStars([], rows, 1, Date.parse("2027-01-03T06:30:00Z")).activeFormat).toBeNull();
   });
 });
