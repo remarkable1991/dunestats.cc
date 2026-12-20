@@ -26,7 +26,6 @@ const RANK_BORDER: Record<StarRank, string> = {
 function GoalRow({ goal }: { goal: StarGoal }) {
   const top = goal.tiers[goal.tiers.length - 1]?.at ?? 0;
   const shown = Math.min(goal.value, top);
-  const pct = top ? (shown / top) * 100 : 0;
   const done = goal.stars >= goal.maxStars;
   return (
     <div className="min-w-0">
@@ -36,18 +35,17 @@ function GoalRow({ goal }: { goal: StarGoal }) {
           ★ {goal.stars}/{goal.maxStars}
         </span>
       </div>
-      <div
-        className="relative mt-1.5 h-2 rounded-full bg-muted"
-        role="progressbar"
-        aria-label={goal.title}
-        aria-valuemin={0}
-        aria-valuemax={top}
-        aria-valuenow={shown}
-      >
-        <div className={`h-full rounded-full ${done ? "bg-teal" : "bg-sand"}`} style={{ width: `${pct}%` }} />
-        {goal.tiers.slice(0, -1).map((tier) => (
-          <span key={tier.tier} className="absolute top-0 h-full w-px bg-background/80" style={{ left: `${(tier.at / top) * 100}%` }} />
-        ))}
+      <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1" role="img" aria-label={`${goal.title}: ${goal.stars} of ${goal.maxStars} stars earned`}>
+        {goal.tiers.map((tier, tierIndex) => {
+          const offset = goal.tiers.slice(0, tierIndex).reduce((sum, previous) => sum + previous.stars, 0);
+          return (
+            <span key={tier.tier} className="inline-flex gap-0.5" title={`${tier.tier}: ${tier.at} ${goal.unit}${tier.at === 1 ? "" : "s"}`}>
+              {Array.from({ length: tier.stars }, (_, index) => (
+                <Star key={index} aria-hidden="true" className={`size-3.5 ${offset + index < goal.stars ? "fill-current text-sand" : "text-muted-foreground/40"}`} />
+              ))}
+            </span>
+          );
+        })}
       </div>
       <p className="mt-1 text-xs text-muted-foreground">
         <span className="tabular-nums">{shown}/{top}</span>
@@ -66,14 +64,21 @@ function GoalRow({ goal }: { goal: StarGoal }) {
 function LeaderProgress({ name, count, kind }: { name: string; count: number; kind: "played" | "won" }) {
   const cap = kind === "played" ? 3 : 2;
   const counting = Math.min(count, cap);
-  const explanation = `${name}: ${counting}/${cap} counting ${kind === "played" ? "plays" : "wins"}. ${counting === cap
-    ? `${kind === "played" ? "Play" : "Win"} goal complete for this leader.`
-    : `${cap - counting} more ${kind === "played" ? "plays" : "wins"} to complete this leader's ${kind === "played" ? "play" : "win"} progress.`} ${count} total ${kind}.`;
+  const complete = counting === cap;
+  const next = counting + 1;
+  const explanation = `${name}: ${complete
+    ? `All ${cap} ${kind === "played" ? "play" : "win"} milestones complete. ${count} total ${kind}.`
+    : `${counting}/${next} ${kind} toward the next milestone. 1 more ${kind === "played" ? "game" : "win"} to reach it.`}`;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button type="button" aria-label={explanation} className={`rounded border px-1.5 py-0.5 text-xs tabular-nums focus-visible:ring-2 focus-visible:ring-ring ${kind === "played" ? "border-sand/40 bg-sand/10 text-sand" : "border-teal/40 bg-teal/10 text-teal"}`}>
-          {counting}/{cap} {kind}
+        <button type="button" aria-label={explanation} className={`inline-flex items-center gap-1 rounded border px-1.5 py-0.5 text-xs tabular-nums focus-visible:ring-2 focus-visible:ring-ring ${kind === "played" ? "border-sand/40 bg-sand/10 text-sand" : "border-teal/40 bg-teal/10 text-teal"}`}>
+          <span>{complete ? `${count} total ${kind}` : `${counting}/${next} ${kind}`}</span>
+          <span className="inline-flex gap-0.5" aria-hidden="true">
+            {Array.from({ length: complete ? cap : next }, (_, index) => (
+              <Star key={index} className={`size-3 ${index < counting ? "fill-current" : "opacity-40"}`} />
+            ))}
+          </span>
         </button>
       </TooltipTrigger>
       <TooltipContent className="max-w-64">{explanation}</TooltipContent>
@@ -107,7 +112,6 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
   }
   if (!result || result.games === 0) return null;
 
-  const pct = Math.min(100, (result.stars / result.maxStars) * 100);
   return (
     <section id="season-stars" className="mb-8 scroll-mt-24" aria-labelledby="season-stars-title">
       <h2 id="season-stars-title" className="font-display text-xl mb-3 flex items-center gap-2">
@@ -130,34 +134,17 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
             </div>
           </div>
         </div>
-        <div
-          className="relative mt-3 h-3 rounded-full bg-muted"
-          role="progressbar"
-          aria-label="Season stars"
-          aria-valuemin={0}
-          aria-valuemax={result.maxStars}
-          aria-valuenow={result.stars}
-        >
-          <div className="h-full rounded-full bg-sand" style={{ width: `${pct}%` }} />
-          {STAR_RANKS.map((item) => (
-            <span
-              key={item.rank}
-              className="absolute top-0 h-full w-0.5 bg-background"
-              style={{ left: `${(item.at / result.maxStars) * 100}%` }}
-            />
-          ))}
-        </div>
         <div className="mt-3 flex flex-wrap gap-1.5">
           {STAR_RANKS.map((item) => {
             const reached = result.stars >= item.at;
             return (
               <span
                 key={item.rank}
-                className={`rounded-full border px-2 py-0.5 text-xs ${
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs ${
                   reached ? `${RANK_BORDER[item.rank]} ${RANK_TEXT[item.rank]}` : "border-border/60 text-muted-foreground"
                 }`}
               >
-                {item.rank} ★ {item.at}
+                <Star aria-hidden="true" className={`size-3.5 ${reached ? "fill-current" : ""}`} /> {item.rank} {item.at}
               </span>
             );
           })}
@@ -217,7 +204,7 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
       </Card>
 
       <h3 className="text-sm uppercase tracking-wide text-muted-foreground mb-2">Leaders</h3>
-      <p className="mb-3 text-xs text-muted-foreground"><span className="text-sand">Played</span> and <span className="text-teal">won</span> are separate goals. Hover or focus a count for details; tap it on a phone.</p>
+      <p className="mb-3 text-xs text-muted-foreground"><span className="text-sand">Played</span> and <span className="text-teal">won</span> show only the next milestone: first 0/1, then 1/2, then 2/3 for plays. After all milestones, the total is shown. Hover or focus for details; tap on a phone.</p>
       {result.activeFormat && (
         <Card className="p-4 mb-3 border-teal/30 bg-card/70">
           <h4 className="font-display text-lg">Leaders to try next · {result.activeFormat}</h4>
@@ -227,8 +214,8 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
                 <li key={leader.name}>
                   <span className="font-medium">{leader.name}</span>
                   <p className="text-xs text-muted-foreground">
-                    {leader.plays < 3 ? `${3 - leader.plays} more ${3 - leader.plays === 1 ? "play" : "plays"} for full play progress` : "Play progress complete"}
-                    {" · "}{leader.wins < 2 ? `${2 - leader.wins} more ${2 - leader.wins === 1 ? "win" : "wins"} for full win progress` : "Win progress complete"}
+                    {leader.plays < 3 ? `${leader.plays}/${leader.plays + 1} played · 1 game to next play milestone` : `${leader.plays} total played · Complete`}
+                    {" · "}{leader.wins < 2 ? `${leader.wins}/${leader.wins + 1} won · 1 win to next win milestone` : `${leader.wins} total won · Complete`}
                   </p>
                 </li>
               ))}
