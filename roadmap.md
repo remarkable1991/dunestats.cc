@@ -89,3 +89,7 @@
 - [x] Add distinct-day and streak goals and current streak; 25 focused star/format tests pass.
 - [x] Show separate played/won leader progress with hover/focus/tap explanations, legal current-format tips, and top-three rival links.
 - [x] Check Shipitholla’s public profile on desktop and at 353px, including tooltip interaction and no overflow; build OK.
+
+# New lifetime and seasonal achievements
+- [ ] Add daily days/streaks, unique formats/format specialist, async lobbies/weeks while preserving the 36 existing tracks.
+- [ ] Verify thresholds, season boundaries, public profile display and unchanged SP.
