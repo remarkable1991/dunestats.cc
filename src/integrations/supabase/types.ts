@@ -2567,6 +2567,19 @@ export type Database = {
         }
         Returns: Json
       }
+      build_activity_achievement: {
+        Args: {
+          p_category: string
+          p_count: number
+          p_id: string
+          p_seasonal: boolean
+          p_tag: string
+          p_targets: number[]
+          p_title: string
+          p_unit: string
+        }
+        Returns: Json
+      }
       cast_league_void_vote_for: {
         Args: { p_proposal_id: string; p_uid: string; p_vote: string }
         Returns: Json
@@ -2604,6 +2617,10 @@ export type Database = {
       dismiss_user_notification: {
         Args: { p_notification_type: string; p_reference_id?: string }
         Returns: undefined
+      }
+      get_activity_achievements: {
+        Args: { p_player_key: string; p_season_id: number }
+        Returns: Json
       }
       get_all_storage_files: {
         Args: { bucket_name: string }

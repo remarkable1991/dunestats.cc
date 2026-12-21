@@ -91,5 +91,5 @@
 - [x] Check Shipitholla’s public profile on desktop and at 353px, including tooltip interaction and no overflow; build OK.
 
 # New lifetime and seasonal achievements
-- [ ] Add daily days/streaks, unique formats/format specialist, async lobbies/weeks while preserving the 36 existing tracks.
-- [ ] Verify thresholds, season boundaries, public profile display and unchanged SP.
+- [x] Add daily days/streaks, unique formats/format specialist, async lobbies/weeks while preserving the 36 existing tracks.
+- [x] Verify all 12 threshold ladders and real daily/format/async counts (22 read-only tests), public desktop/phone filters, unchanged old tracks and SP; build OK.
