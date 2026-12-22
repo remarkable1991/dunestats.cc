@@ -8,12 +8,14 @@ export type StarTier = { tier: StarTierName; at: number; stars: number };
 export type StarRank = "Bronze" | "Silver" | "Gold" | "Platinum" | "Diamond";
 /** Season rank thresholds in stars, lowest first. */
 export const STAR_RANKS: readonly { rank: StarRank; at: number }[] = [
-  { rank: "Bronze", at: 25 },
-  { rank: "Silver", at: 65 },
-  { rank: "Gold", at: 120 },
-  { rank: "Platinum", at: 180 },
-  { rank: "Diamond", at: 240 },
+  { rank: "Bronze", at: 5 },
+  { rank: "Silver", at: 10 },
+  { rank: "Gold", at: 40 },
+  { rank: "Platinum", at: 80 },
+  { rank: "Diamond", at: 120 },
 ];
+/** One big star on the rank meter stands for this many stars. */
+export const BIG_STAR = 5;
 
 const tiers = (names: StarTierName[], at: number[], stars: number[]): StarTier[] =>
   names.map((tier, i) => ({ tier, at: at[i] ?? 0, stars: stars[i] ?? 0 }));
@@ -22,7 +24,7 @@ const STARS = [1, 3, 5, 10];
 
 export const FORMAT_PLAYED_TIERS = tiers(FOUR, [1, 5, 10, 20], STARS);
 export const FORMAT_WIN_TIERS = tiers(FOUR, [1, 3, 6, 12], STARS);
-export const OPPONENT_TIERS = tiers(FOUR, [5, 15, 30, 50], STARS);
+export const OPPONENT_TIERS = tiers(FOUR, [12, 30, 60, 85], STARS);
 export const RIVAL_TIERS = tiers(FOUR, [5, 10, 20, 35], STARS);
 export const ACTIVE_DAY_TIERS = tiers(FOUR, [3, 10, 25, 45], STARS);
 export const STREAK_TIERS = tiers(FOUR, [3, 7, 14, 21], STARS);
@@ -161,6 +163,38 @@ const LEADER_KEY = new Map<string, string>([
 
 export function starRank(stars: number): StarRank | null {
   return [...STAR_RANKS].reverse().find((item) => stars >= item.at)?.rank ?? null;
+}
+
+export type RankMeter = {
+  rank: StarRank | null;
+  /** Rank being worked toward; null once the top rank is reached. */
+  next: StarRank | null;
+  from: number;
+  to: number;
+  /** Stars earned inside this stretch, at most to - from. */
+  filled: number;
+  /** Size in stars of each big star of the stretch. */
+  slots: number[];
+  /** Stars beyond the top rank; stars keep counting after it. */
+  extra: number;
+};
+
+/** The stretch from the current rank to the next one, cut into big stars of BIG_STAR stars. */
+export function rankMeter(stars: number): RankMeter {
+  const value = Math.max(0, Math.floor(stars));
+  const upcoming = STAR_RANKS.findIndex((item) => value < item.at);
+  const index = upcoming === -1 ? STAR_RANKS.length - 1 : upcoming;
+  const to = STAR_RANKS[index]?.at ?? 0;
+  const from = index > 0 ? STAR_RANKS[index - 1]?.at ?? 0 : 0;
+  const slots: number[] = [];
+  for (let left = to - from; left > 0; left -= BIG_STAR) slots.push(Math.min(BIG_STAR, left));
+  return {
+    rank: starRank(value),
+    next: upcoming === -1 ? null : STAR_RANKS[upcoming]?.rank ?? null,
+    from, to, slots,
+    filled: Math.min(value, to) - from,
+    extra: upcoming === -1 ? value - to : 0,
+  };
 }
 
 /** The season's formats in start order, labelled Format 1, Format 2, … */

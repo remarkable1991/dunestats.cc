@@ -1,11 +1,11 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { Flame, Star } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { fetchLeagueStarsData } from "@/lib/league-stars-data";
-import { STAR_RANKS, leagueStars, type StarGoal, type StarRank } from "@/lib/league-stars";
+import { STAR_RANKS, leagueStars, rankMeter, type StarGoal, type StarRank } from "@/lib/league-stars";
 import { formatUtcDay } from "@/lib/league-formats";
 
 const RANK_TEXT: Record<StarRank, string> = {
@@ -22,6 +22,96 @@ const RANK_BORDER: Record<StarRank, string> = {
   Platinum: "border-cyan-400/50 bg-cyan-400/10",
   Diamond: "border-violet-400/60 bg-violet-500/10",
 };
+
+/**
+ * Counts up to the player's stars so the big stars fill one by one. A visitor who saw this
+ * profile before starts from the stars they last saw, so new stars and a new rank animate in.
+ */
+function useStarCountUp(target: number, storageKey: string) {
+  const [state, setState] = useState(() => ({ shown: rankMeter(target).from, base: rankMeter(target).from }));
+  // Read once per profile and star count: a repeated effect run must not see its own write.
+  const lastSeen = useRef<{ id: string; value: number | null } | null>(null);
+  useEffect(() => {
+    const bracket = rankMeter(target);
+    const id = `${storageKey}=${target}`;
+    if (lastSeen.current?.id !== id) {
+      let value: number | null = null;
+      try {
+        const raw = window.localStorage.getItem(storageKey);
+        value = raw === null ? null : Number(raw);
+        window.localStorage.setItem(storageKey, String(target));
+      } catch {
+        value = null;
+      }
+      lastSeen.current = { id, value };
+    }
+    const seen = lastSeen.current.value;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setState({ shown: target, base: target });
+      return;
+    }
+    const earliest = rankMeter(Math.max(0, bracket.from - 1)).from;
+    const start = seen !== null && Number.isFinite(seen) && seen >= earliest && seen < target ? Math.floor(seen) : bracket.from;
+    const step = Math.max(1, Math.ceil((target - start) / 60));
+    let value = start;
+    setState({ shown: start, base: start });
+    if (start >= target) return;
+    const timer = window.setInterval(() => {
+      value = Math.min(target, value + step);
+      setState({ shown: value, base: start });
+      if (value >= target) window.clearInterval(timer);
+    }, 70);
+    return () => window.clearInterval(timer);
+  }, [target, storageKey]);
+  return state;
+}
+
+function RankMeter({ stars, storageKey }: { stars: number; storageKey: string }) {
+  const { shown, base } = useStarCountUp(stars, storageKey);
+  const meter = rankMeter(shown);
+  const final = rankMeter(stars);
+  const goalRank: StarRank = meter.next ?? "Diamond";
+  const rankedUp = meter.rank !== null && meter.rank !== rankMeter(base).rank;
+  return (
+    <div className="min-w-0">
+      <div className="text-xs uppercase tracking-wide text-muted-foreground">Season rank</div>
+      <div
+        key={meter.rank ?? "none"}
+        data-testid="season-rank"
+        className={`font-display text-3xl ${meter.rank ? RANK_TEXT[meter.rank] : "text-muted-foreground"} ${rankedUp ? "animate-rank-up" : ""}`}
+      >
+        {meter.rank ?? "Unranked"}
+      </div>
+      <div
+        role="img"
+        data-testid="rank-meter"
+        aria-label={final.next
+          ? `${final.filled} of ${final.to - final.from} stars toward ${final.next}. Each big star is 5 stars.`
+          : `Diamond reached, ${final.extra} stars beyond it.`}
+        className={`mt-3 flex flex-wrap gap-1 ${RANK_TEXT[goalRank]}`}
+      >
+        {meter.slots.map((size, index) => {
+          const before = meter.slots.slice(0, index).reduce((sum, slot) => sum + slot, 0);
+          const part = Math.min(1, Math.max(0, (meter.filled - before) / size));
+          const justFilled = part === 1 && meter.from + before + size > base;
+          return (
+            <span key={`${meter.to}-${index}`} aria-hidden="true" className={`relative inline-block size-7 sm:size-8 ${justFilled ? "animate-star-pop" : ""}`}>
+              <Star className="size-full text-muted-foreground/40" />
+              <span className="absolute inset-y-0 left-0 overflow-hidden transition-[width] duration-200" style={{ width: `${part * 100}%` }}>
+                <Star className="size-7 sm:size-8 max-w-none fill-current" />
+              </span>
+            </span>
+          );
+        })}
+      </div>
+      <p className="mt-2 text-sm text-muted-foreground">
+        {final.next
+          ? <><span className="tabular-nums text-foreground">{final.filled}/{final.to - final.from}</span> stars from {final.rank ?? "the start"} to {final.next} · each big star is 5 stars.</>
+          : <>Top rank reached, with <span className="tabular-nums text-foreground">{final.extra}</span> {final.extra === 1 ? "star" : "stars"} beyond Diamond. Stars keep counting.</>}
+      </p>
+    </div>
+  );
+}
 
 function GoalRow({ goal }: { goal: StarGoal }) {
   const top = goal.tiers[goal.tiers.length - 1]?.at ?? 0;
@@ -120,13 +210,8 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
       </h2>
 
       <Card className={`p-4 mb-3 ${result.rank ? RANK_BORDER[result.rank] : "border-border/60 bg-card/70"}`}>
-        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3">
-          <div className="min-w-0">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">Season rank</div>
-            <div className={`font-display text-3xl ${result.rank ? RANK_TEXT[result.rank] : "text-muted-foreground"}`}>
-              {result.rank ?? "Unranked"}
-            </div>
-          </div>
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+          <RankMeter stars={result.stars} storageKey={`league-stars-seen:${season}:${playerKey.toLowerCase()}`} />
           <div className="shrink-0 text-right">
             <div className="font-display text-3xl tabular-nums">
               <span className="text-sand">★</span> {result.stars}
@@ -152,7 +237,7 @@ export function LeagueStarsCard({ playerKey, season }: { playerKey: string; seas
         <p className="mt-3 text-sm text-muted-foreground">
           {result.next
             ? `${result.next.missing} more ${result.next.missing === 1 ? "star" : "stars"} to ${result.next.rank}.`
-            : "Top rank reached this season."}{" "}
+            : "Diamond is the top rank."}{" "}
           Stars come from League games only and reset each season.
         </p>
       </Card>

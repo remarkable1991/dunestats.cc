@@ -82,7 +82,8 @@
 # League season stars
 
 - [x] Season stars card on player profiles: per-format, leader-set and community goals with a five-tier season rank; ten rule tests, checked on nine real profiles and at phone width.
-- [ ] Rank thresholds: Equality (215), Shipitholla (211), Sethiak98 (194) and TusharV (186) are already Platinum in week 7 — waiting on the user's decision whether to raise them.
+- [x] Rank thresholds rebalanced on real data: Bronze 5, Silver 10, Gold 40, Platinum 80, Diamond 120; opponents 12/30/60/85.
+- [x] Animated big-star rank meter (one big star per 5 stars) with rank-up animation; checked on Shipitholla (desktop) and Curty (353px), 16 star tests pass.
 
 # League stars daily and leader guidance
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ACTIVE_DAY_TIERS, STREAK_TIERS, FORMAT_PLAYED_TIERS, STAR_LEADERS, leagueDaily, leagueStars, starGames, starRank, starsFor, type StarGame } from "../src/lib/league-stars";
+import { ACTIVE_DAY_TIERS, STREAK_TIERS, FORMAT_PLAYED_TIERS, STAR_LEADERS, leagueDaily, leagueStars, rankMeter, starGames, starRank, starsFor, type StarGame } from "../src/lib/league-stars";
 
 const formats = [
   { id: 5, name: "Season 1 Part 1", start_date: "2024-01-01T00:00:00Z", end_date: "2026-11-22T07:00:00Z" },
@@ -65,15 +65,34 @@ describe("League season stars", () => {
   it("counts unique opponents and games against the three most-faced rivals", () => {
     const games = [...many(4, null, { opponents: ["a", "b", "c"] }), game(null, { opponents: ["a", "d", "e"] })];
     const result = leagueStars(games, formats, 1, now);
-    expect(result.community.map((g) => [g.id, g.value, g.stars])).toEqual([["opponents", 5, 1], ["rivals", 13, 5]]);
+    expect(result.community.map((g) => [g.id, g.value, g.stars])).toEqual([["opponents", 5, 0], ["rivals", 13, 5]]);
     expect(result.rivals[0]).toEqual({ key: "a", games: 5 });
   });
 
-  it("ranks at 25, 65, 120, 180 and 240 stars", () => {
-    expect([0, 24, 25, 64, 65, 119, 120, 179, 180, 239, 240].map(starRank)).toEqual([
-      null, null, "Bronze", "Bronze", "Silver", "Silver", "Gold", "Gold", "Platinum", "Platinum", "Diamond",
+  it("ranks at 5, 10, 40, 80 and 120 stars and keeps counting past the top rank", () => {
+    expect([0, 4, 5, 9, 10, 39, 40, 79, 80, 119, 120, 300].map(starRank)).toEqual([
+      null, null, "Bronze", "Bronze", "Silver", "Silver", "Gold", "Gold", "Platinum", "Platinum", "Diamond", "Diamond",
     ]);
-    expect(leagueStars(many(20, at[0] ?? null), formats, 1, now).next).toEqual({ rank: "Bronze", at: 25, missing: 6 });
+    expect(leagueStars(many(20, at[0] ?? null), formats, 1, now).next).toEqual({ rank: "Gold", at: 40, missing: 21 });
+    const top = leagueStars(at.flatMap((time) => many(20, time, { won: true })), formats, 1, Date.parse("2027-01-20T00:00:00Z"));
+    expect([top.stars, top.rank, top.next]).toEqual([153, "Diamond", null]); // 4 x 38 format stars + 1 for four days played
+  });
+
+  it("needs 12, 30, 60 and 85 different opponents, matching the rivalry steps in difficulty", () => {
+    const faced = (n: number) => leagueStars(Array.from({ length: n }, (_, i) => game(null, { opponents: [`o${i}`] })), formats, 1, now).community[0];
+    expect([11, 12, 30, 60, 85, 150].map((n) => [faced(n)?.tier ?? null, faced(n)?.stars])).toEqual([
+      [null, 0], ["Bronze", 1], ["Silver", 4], ["Gold", 9], ["Platinum", 19], ["Platinum", 19],
+    ]);
+  });
+
+  it("shows one big star per 5 stars between the current rank and the next", () => {
+    expect(rankMeter(0)).toEqual({ rank: null, next: "Bronze", from: 0, to: 5, filled: 0, slots: [5], extra: 0 });
+    expect(rankMeter(7)).toEqual({ rank: "Bronze", next: "Silver", from: 5, to: 10, filled: 2, slots: [5], extra: 0 });
+    const gold = rankMeter(52);
+    expect([gold.rank, gold.next, gold.from, gold.to, gold.filled, gold.slots.length]).toEqual(["Gold", "Platinum", 40, 80, 12, 8]);
+    expect(rankMeter(10).slots).toHaveLength(6);
+    const top = rankMeter(253);
+    expect([top.rank, top.next, top.filled, top.slots.length, top.extra]).toEqual(["Diamond", null, 40, 8, 133]);
   });
 
   it("builds games from League rows, using the lobby start before the upload time", () => {
