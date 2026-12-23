@@ -136,6 +136,7 @@ export async function normalizeNames<T extends { player_name: string }>(rows: T[
   return rows.map((row) => {
     const raw = row.player_name?.trim();
     if (!raw) return row;
+    if (isSharedName(raw, shared)) return row; // Preserve OCR capitals for closer review, never infer an owner.
     // A name several players share is never redirected by a remembered correction.
     const alias = isSharedName(raw, shared) ? undefined : aliases.get(raw.toLowerCase());
     if (alias && alias.toLowerCase() !== raw.toLowerCase()) return { ...row, player_name: alias };
@@ -165,6 +166,7 @@ export type NameSuggestion = { kind: "alias" | "fuzzy"; name: string };
 export async function suggestCanonicalName(raw: string): Promise<NameSuggestion | null> {
   const name = raw.trim();
   if (name.length < 3) return null;
+  if (isSharedName(name, await loadSharedNames())) return null;
   const { data: aliases } = await supabase
     .from("player_name_aliases" as never)
     .select("old_name, canonical_name")
@@ -183,13 +185,14 @@ export async function suggestCanonicalName(raw: string): Promise<NameSuggestion 
 /** Final safety net before saving: a name that differs from a known player only by spacing/case/accents uses that player's spelling. */
 export async function snapToKnownSpelling<T extends { player_name: string }>(rows: T[]): Promise<T[]> {
   if (!rows.length) return rows;
-  const { names } = await loadMasterData();
+  const [{ names }, shared] = await Promise.all([loadMasterData(), loadSharedNames()]);
   const key = (n: string) => n.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, "");
   const known = new Map<string, string>();
   for (const n of names) if (!known.has(key(n))) known.set(key(n), n);
   const exact = new Set(names.map((n) => n.toLowerCase()));
   return rows.map((r) => {
     const raw = r.player_name.trim();
+    if (isSharedName(raw, shared)) return r;
     if (exact.has(raw.toLowerCase())) return r;
     const hit = known.get(key(raw));
     return hit ? { ...r, player_name: hit } : r;

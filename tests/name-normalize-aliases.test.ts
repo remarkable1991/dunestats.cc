@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+vi.mock("../src/lib/shared-names-data", () => ({ loadSharedNames: async () => [{ nameKey: "muaddib", playerKey: "muaddib", displayName: "MuadDib" }] }));
+
 let aliasRows: Array<{ old_name: string; canonical_name: string }> = [];
 let ratingRows: Array<{ display_name: string }> = [];
 let ratingRanges: Array<[number, number]> = [];
@@ -37,6 +39,19 @@ describe("screenshot name aliases", () => {
     ratingRanges = [];
     aliasRanges = [];
     invalidateNameNormalizationCache();
+  });
+
+  it("never redirects a shared name through an alias for a different person", async () => {
+    aliasRows = [{ old_name: "MuadDib", canonical_name: "aLutaContinua" }];
+    ratingRows = [{ display_name: "MuadDib" }];
+    const [row] = await normalizeNames([{ player_name: "MuadDib" }]);
+    expect(row.player_name).toBe("MuadDib");
+  });
+
+  it("preserves the capitals of a shared name instead of choosing a master spelling", async () => {
+    ratingRows = [{ display_name: "MuadDib" }];
+    const [row] = await normalizeNames([{ player_name: "muADDib" }]);
+    expect(row.player_name).toBe("muADDib");
   });
 
   it("reuses a confirmed correction on a later screenshot scan", async () => {

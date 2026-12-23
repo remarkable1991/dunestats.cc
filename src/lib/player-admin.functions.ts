@@ -58,6 +58,8 @@ export const renamePlayerEverywhere = createServerFn({ method: "POST" })
     const db = await assertAdmin(context as any);
     const oldL = data.oldName.toLowerCase();
     const newL = data.newName.toLowerCase();
+    const { data: shared } = await db.from("shared_player_names").select("name_key").eq("name_key", data.oldName.toLowerCase().replace(/[^a-z0-9]/g, "")).limit(1);
+    if (shared?.length) throw new Error("Several different players use this name. Correct individual matches instead of renaming all their data together.");
     if (oldL === newL) throw new Error("Names are the same");
     const result = { seats: 0, registrations: 0, claimed: 0, profile: 0, alias: false };
 

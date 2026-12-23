@@ -27,6 +27,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listOverdueReports } from "@/lib/lfg-overdue.functions";
 import { latestStatsByPlayer, prefillRows } from "@/lib/lfg-overdue";
+import { SharedNamePicker } from "@/components/SharedNamePicker";
 import { loadSharedNames } from "@/lib/shared-names-data";
 import { resolveSharedNames, sharedNoteText, type SharedNote } from "@/lib/shared-names";
 import exampleMatch from "@/assets/example-match.png.asset.json";
@@ -68,6 +69,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [sharedNotes, setSharedNotes] = useState<SharedNote[]>([]);
+  const [sharedPicked, setSharedPicked] = useState<Record<number, string>>({});
   const [dup, setDup] = useState(false);
   const [dupCandidate, setDupCandidate] = useState<DuplicateMatch | null>(null);
   const [dupDialogOpen, setDupDialogOpen] = useState(false);
@@ -95,7 +97,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const analyze = useCallback(async (f: File) => {
     resetUploaderIdentity();
     setManual(false);
-    setFile(f); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostUploadedMatchId(null); setRows([]); setSharedNotes([]);
+    setFile(f); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostUploadedMatchId(null); setRows([]); setSharedNotes([]); setSharedPicked({});
     setPreview((p) => { if (p) URL.revokeObjectURL(p); return URL.createObjectURL(f); });
     setParsing(true);
     try {
@@ -140,11 +142,11 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const modeLeaders = useMemo(() => leadersForMode(lobbyFormat(row)), [row]);
   const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const reorder = (from: number, to: number) => setRows((rs) => reorderLobbyRows(rs, from, to));
-  const reset = () => { resetUploaderIdentity(); setFile(null); setSharedNotes([]); setManual(false); setRows([]); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostDuplicateDialogOpen(false); setPostUploadedMatchId(null); setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; }); };
+  const reset = () => { resetUploaderIdentity(); setFile(null); setSharedNotes([]); setSharedPicked({}); setManual(false); setRows([]); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostDuplicateDialogOpen(false); setPostUploadedMatchId(null); setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; }); };
   const startManual = () => {
     resetUploaderIdentity();
     setFile(null);
-    setSharedNotes([]);
+    setSharedNotes([]); setSharedPicked({});
     setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; });
     setDup(false);
     setDupCandidate(null);
@@ -184,7 +186,11 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
       const seatNames = seats.map((s) => s.name).filter((n): n is string => !!n);
       const normalized = await normalizeNames(snapToSeatNames(rows.map((r) => ({ ...r, player_name: r.player_name.trim() })), seatNames), seatNames);
       const sharedFix = resolveSharedNames(normalized, seats, await loadSharedNames());
-      const cleanRows = sharedFix.rows;
+      if (sharedFix.notes.some((n) => n.kind === "unclear" && sharedPicked[n.rowIndex] !== normalized[n.rowIndex]?.player_name)) {
+        toast.error("Several players use this name. Choose which player it was before submitting.");
+        return;
+      }
+      const cleanRows = sharedFix.rows.map((r, i) => sharedPicked[i] === normalized[i]?.player_name ? normalized[i]! : r);
       const sharedFlags = [...sharedNotes, ...sharedFix.notes].filter((n) => n.kind !== "seat");
       const result = await submitMatch({
         userId, file, board: f.board, hasIx: f.hasIx, hasEpic: f.hasEpic, hasImmortality: f.hasImmortality, hasBaseLeaders: f.hasBaseLeaders,
@@ -370,6 +376,8 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
               </div>
             );
           })}
+          <SharedNamePicker names={rows.map((r) => r.player_name)} picked={sharedPicked}
+            onPick={(i, name) => { update(i, { player_name: name }); setSharedPicked((p) => ({ ...p, [i]: name })); }} />
           {sharedNotes.map((n) => (
             <p key={`${n.rowIndex}-${n.kind}`} className="flex items-start gap-2 text-sm text-muted-foreground"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-primary" /> {sharedNoteText(n)}</p>
           ))}

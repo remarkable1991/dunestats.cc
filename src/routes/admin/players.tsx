@@ -239,7 +239,7 @@ function SharedNames() {
         <div><Label htmlFor="shared-note">Note (optional)</Label><Input id="shared-note" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="Discord name" /></div>
       </div>
       <Button disabled={busy || !form.sharedName.trim() || !form.profileName.trim()}
-        onClick={() => void run(async () => { await add({ data: { ...form, note: form.note || undefined } as never }); setForm({ sharedName: "", profileName: "", note: "" }); }, "Added to shared names")}>
+        onClick={() => void run(async () => { await add({ data: { ...form } }); setForm({ sharedName: "", profileName: "", note: "" }); }, "Added to shared names")}>
         Add to shared names
       </Button>
     </Card>

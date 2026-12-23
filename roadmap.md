@@ -94,3 +94,9 @@
 # New lifetime and seasonal achievements
 - [x] Add daily days/streaks, unique formats/format specialist, async lobbies/weeks while preserving the 36 existing tracks.
 - [x] Verify all 12 threshold ladders and real daily/format/async counts (22 read-only tests), public desktop/phone filters, unchanged old tracks and SP; build OK.
+
+# Shared player names
+- [x] Correct the five proven mixed League results, restore Bee's Discord link, and give lkchehade his own profile; SP totals checked against events and League totals against the ledger.
+- [x] Public shared-name list with main-admin management; preserve capitals but use seated identity for shared names, and ask on ambiguous uploads.
+- [x] Block automatic Discord-link replacement and broad player renames for watched names; database guard exercised in a rolled-back test.
+- [ ] Update the external Discord bot to consult shared_player_names before attributing a result — waits on its source code, which is not in this project.

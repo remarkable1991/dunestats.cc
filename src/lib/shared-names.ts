@@ -48,6 +48,10 @@ export function resolveSharedNames<T extends { player_name: string }>(rows: T[],
     });
     return { ownerSeats };
   });
+  // Two screenshot rows competing for the same owner are ambiguous, not two confirmed matches.
+  const ownerRows = new Map<number, number>();
+  plans.forEach((p) => { if (p?.ownerSeats.length === 1) { const idx = p.ownerSeats[0]!.idx; ownerRows.set(idx, (ownerRows.get(idx) ?? 0) + 1); } });
+  const duplicateOwnerRows = new Set(plans.flatMap((p, i) => p?.ownerSeats.length === 1 && (ownerRows.get(p.ownerSeats[0]!.idx) ?? 0) > 1 ? [i] : []));
   // Seated owners first, so the "only seat left" rule sees what remains.
   plans.forEach((p) => { if (p?.ownerSeats.length === 1) taken.add(p.ownerSeats[0]!.idx); });
   const next = rows.map((r, i) => {
@@ -55,6 +59,7 @@ export function resolveSharedNames<T extends { player_name: string }>(rows: T[],
     if (!p) return r;
     const scanned = r.player_name.trim();
     const done = (kind: SharedNoteKind, name: string) => { notes.push({ rowIndex: i, scanned, kind, name }); return name === r.player_name ? r : { ...r, player_name: name }; };
+    if (duplicateOwnerRows.has(i)) return done("unclear", scanned);
     if (p.ownerSeats.length === 1) return done("seat", p.ownerSeats[0]!.owner.displayName);
     if (p.ownerSeats.length > 1) return done("unclear", scanned);
     const open = seats.map((seat, idx) => ({ seat, idx })).filter(({ idx }) => !taken.has(idx));

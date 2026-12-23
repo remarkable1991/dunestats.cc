@@ -49,6 +49,12 @@ describe("shared in-game names", () => {
     expect(r.notes.map((n) => n.kind)).toEqual(["unclear", "unclear"]);
   });
 
+  it("does not assign two shared screenshot names to the same seat", () => {
+    const r = resolveSharedNames(rows("MuadDib", "Muaddib"), [seat("MuadDib", "muaddib"), seat("Riven", "riven")], list);
+    expect(names(r)).toEqual(["MuadDib", "Muaddib"]);
+    expect(r.notes.map((n) => n.kind)).toEqual(["unclear", "unclear"]);
+  });
+
   it("does not guess when several seats are open", () => {
     const r = resolveSharedNames(rows("MuadDib", "Xx"), [seat("A", "a"), seat("B", "b")], list);
     expect(names(r)).toEqual(["MuadDib", "Xx"]);
