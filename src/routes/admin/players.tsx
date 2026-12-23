@@ -11,7 +11,9 @@ import { Badge } from "@/components/ui/badge";
 import { Loader2, Search, Trash2, ArrowRight } from "lucide-react";
 import { toast } from "sonner";
 import { useRoles } from "@/hooks/use-roles";
-import { lookupPlayerName, renamePlayerEverywhere, deleteNameAlias } from "@/lib/player-admin.functions";
+import { lookupPlayerName, renamePlayerEverywhere, deleteNameAlias, addSharedName, removeSharedName } from "@/lib/player-admin.functions";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { invalidateSharedNames, loadSharedNames } from "@/lib/shared-names-data";
 
 export const Route = createFileRoute("/admin/players")({
   head: () => ({
@@ -163,6 +165,7 @@ function AdminPlayers() {
           </div>
           <Button onClick={apply} disabled={busy || !oldName.trim() || !newName.trim()}>Apply correction</Button>
         </Card>
+        <SharedNames />
       </main>
     </div>
   );
@@ -186,5 +189,59 @@ function PickButtons({ name, setOld, setNew }: { name: string; setOld: (s: strin
       <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setOld(name)}>Wrong</Button>
       <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setNew(name)}>Correct</Button>
     </span>
+  );
+}
+
+function SharedNames() {
+  const qc = useQueryClient();
+  const add = useServerFn(addSharedName);
+  const remove = useServerFn(removeSharedName);
+  const { data: list = [] } = useQuery({ queryKey: ["shared-names"], queryFn: loadSharedNames });
+  const [form, setForm] = useState({ sharedName: "", profileName: "", note: "" });
+  const [busy, setBusy] = useState(false);
+  const refresh = () => { invalidateSharedNames(); return qc.invalidateQueries({ queryKey: ["shared-names"] }); };
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try { await fn(); await refresh(); toast.success(ok); }
+    catch (e) { toast.error(e instanceof Error ? e.message : "Could not save"); }
+    finally { setBusy(false); }
+  };
+  const groups = [...new Set(list.map((s) => s.nameKey))];
+  return (
+    <Card className="space-y-4 p-5">
+      <div>
+        <h2 className="font-display text-xl text-foreground">Shared names</h2>
+        <p className="text-sm text-muted-foreground">
+          In-game names used by several different players. Each player keeps a separate profile. Lobby results are assigned by who is
+          seated, other uploads ask which player it was, and Discord links for these names are never changed automatically.
+        </p>
+      </div>
+      {groups.length === 0 && <p className="text-sm text-muted-foreground">No shared names yet.</p>}
+      {groups.map((g) => (
+        <Section key={g} title={g}>
+          {list.filter((s) => s.nameKey === g).map((s) => (
+            <Row key={s.playerKey}>
+              <span className="min-w-0">
+                <Link to="/players/$key" params={{ key: s.playerKey }} className="text-primary hover:underline">{s.displayName}</Link>
+                {s.note && <span className="block truncate text-xs text-muted-foreground">{s.note}</span>}
+              </span>
+              <Button size="icon" variant="ghost" disabled={busy} aria-label={`Remove ${s.displayName} from shared names`}
+                onClick={() => s.id && void run(() => remove({ data: { id: s.id! } }), "Removed from shared names")}>
+                <Trash2 className="size-4" />
+              </Button>
+            </Row>
+          ))}
+        </Section>
+      ))}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div><Label htmlFor="shared-name">Shared in-game name</Label><Input id="shared-name" value={form.sharedName} onChange={(e) => setForm((f) => ({ ...f, sharedName: e.target.value }))} placeholder="MuadDib" /></div>
+        <div><Label htmlFor="shared-profile">Player profile</Label><Input id="shared-profile" value={form.profileName} onChange={(e) => setForm((f) => ({ ...f, profileName: e.target.value }))} placeholder="MuadDib (lkchehade)" /></div>
+        <div><Label htmlFor="shared-note">Note (optional)</Label><Input id="shared-note" value={form.note} onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))} placeholder="Discord name" /></div>
+      </div>
+      <Button disabled={busy || !form.sharedName.trim() || !form.profileName.trim()}
+        onClick={() => void run(async () => { await add({ data: { ...form, note: form.note || undefined } as never }); setForm({ sharedName: "", profileName: "", note: "" }); }, "Added to shared names")}>
+        Add to shared names
+      </Button>
+    </Card>
   );
 }

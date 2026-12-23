@@ -108,3 +108,31 @@ export const deleteNameAlias = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
     return { ok: true };
   });
+
+/** Adds a profile to the watch list of in-game names that several players share. */
+export const addSharedName = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ sharedName: z.string().trim().min(2).max(64), profileName: z.string().trim().min(1).max(64), note: z.string().trim().max(200).optional() }))
+  .handler(async ({ data, context }) => {
+    const db = await assertAdmin(context as any);
+    const nameKey = data.sharedName.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+    if (nameKey.length < 2) throw new Error("Enter the shared in-game name");
+    const playerKey = data.profileName.toLowerCase();
+    const { data: found } = await db.from("player_ratings").select("display_name").eq("player_key", playerKey).order("games_played", { ascending: false }).limit(1);
+    if (!found?.[0]) throw new Error("That profile is not on the leaderboard yet");
+    const { error } = await db.from("shared_player_names").insert({
+      name_key: nameKey, player_key: playerKey, display_name: found[0].display_name, note: data.note || null, created_by: (context as any).userId,
+    });
+    if (error) throw new Error(error.code === "23505" ? "That profile is already on the list for this name" : error.message);
+    return { ok: true };
+  });
+
+export const removeSharedName = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator(z.object({ id: z.uuid() }))
+  .handler(async ({ data, context }) => {
+    const db = await assertAdmin(context as any);
+    const { error } = await db.from("shared_player_names").delete().eq("id", data.id);
+    if (error) throw new Error(error.message);
+    return { ok: true };
+  });

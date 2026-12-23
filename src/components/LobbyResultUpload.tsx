@@ -27,6 +27,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { listOverdueReports } from "@/lib/lfg-overdue.functions";
 import { latestStatsByPlayer, prefillRows } from "@/lib/lfg-overdue";
+import { loadSharedNames } from "@/lib/shared-names-data";
+import { resolveSharedNames, sharedNoteText, type SharedNote } from "@/lib/shared-names";
 import exampleMatch from "@/assets/example-match.png.asset.json";
 
 type Row = { placement: number; player_name: string; leader_name: string; points: number };
@@ -65,6 +67,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const [games, setGames] = useState<Record<string, number>>({});
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [sharedNotes, setSharedNotes] = useState<SharedNote[]>([]);
   const [dup, setDup] = useState(false);
   const [dupCandidate, setDupCandidate] = useState<DuplicateMatch | null>(null);
   const [dupDialogOpen, setDupDialogOpen] = useState(false);
@@ -92,7 +95,7 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const analyze = useCallback(async (f: File) => {
     resetUploaderIdentity();
     setManual(false);
-    setFile(f); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostUploadedMatchId(null); setRows([]);
+    setFile(f); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostUploadedMatchId(null); setRows([]); setSharedNotes([]);
     setPreview((p) => { if (p) URL.revokeObjectURL(p); return URL.createObjectURL(f); });
     setParsing(true);
     try {
@@ -106,7 +109,10 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
         return { placement: r.placement, player_name: r.player_name, leader_name: leader || (r.leader_name ?? ""), points: r.points };
       });
       const seatedNames = seats.flatMap((seat) => [seat.name, seat.playerKey]).filter((name): name is string => !!name);
-      const detected = await normalizeNames(raw, seatedNames);
+      // Names several players share are decided by who is seated, never by spelling.
+      const sharedFix = resolveSharedNames(await normalizeNames(raw, seatedNames), seats, await loadSharedNames());
+      const detected = sharedFix.rows;
+      setSharedNotes(sharedFix.notes);
       setRows(detected);
       await offerUploaderIdentity(detected, (detectedName, canonicalName) => {
         setRows((current) => current.map((row) =>
@@ -134,10 +140,11 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
   const modeLeaders = useMemo(() => leadersForMode(lobbyFormat(row)), [row]);
   const update = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
   const reorder = (from: number, to: number) => setRows((rs) => reorderLobbyRows(rs, from, to));
-  const reset = () => { resetUploaderIdentity(); setFile(null); setManual(false); setRows([]); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostDuplicateDialogOpen(false); setPostUploadedMatchId(null); setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; }); };
+  const reset = () => { resetUploaderIdentity(); setFile(null); setSharedNotes([]); setManual(false); setRows([]); setDup(false); setDupCandidate(null); setDupDialogOpen(false); setPostSaveDuplicate(null); setPostDuplicateDialogOpen(false); setPostUploadedMatchId(null); setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; }); };
   const startManual = () => {
     resetUploaderIdentity();
     setFile(null);
+    setSharedNotes([]);
     setPreview((p) => { if (p) URL.revokeObjectURL(p); return null; });
     setDup(false);
     setDupCandidate(null);
@@ -175,7 +182,10 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
       }
       // Snap spacing-only variants to the seated IGN, then apply known aliases, so a typo never creates a new profile.
       const seatNames = seats.map((s) => s.name).filter((n): n is string => !!n);
-      const cleanRows = await normalizeNames(snapToSeatNames(rows.map((r) => ({ ...r, player_name: r.player_name.trim() })), seatNames), seatNames);
+      const normalized = await normalizeNames(snapToSeatNames(rows.map((r) => ({ ...r, player_name: r.player_name.trim() })), seatNames), seatNames);
+      const sharedFix = resolveSharedNames(normalized, seats, await loadSharedNames());
+      const cleanRows = sharedFix.rows;
+      const sharedFlags = [...sharedNotes, ...sharedFix.notes].filter((n) => n.kind !== "seat");
       const result = await submitMatch({
         userId, file, board: f.board, hasIx: f.hasIx, hasEpic: f.hasEpic, hasImmortality: f.hasImmortality, hasBaseLeaders: f.hasBaseLeaders,
         rows: cleanRows.map((r) => ({ placement: r.placement, player_name: r.player_name, leader_name: leaderForSave(r.leader_name), points: r.points })),
@@ -200,11 +210,11 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
         const { data: dg } = await supabase.from("games").select("id").eq("public_match_id", result.publicMatchId).maybeSingle();
         if (dg?.id) await reportMatchForReview(dg.id, `Duplicate leaders on upload: ${dupLeaders.join(", ")}`).catch((e) => console.error(e));
       }
-      if (report.status !== "green") {
+      if (report.status !== "green" || sharedFlags.length) {
         const { data: g } = await supabase.from("games").select("id").eq("public_match_id", result.publicMatchId).maybeSingle();
         const { error } = await supabase.from("lfg_result_reviews" as never).insert({
-          lobby_id: row.id, game_id: g?.id ?? null, public_match_id: result.publicMatchId, status: report.status, submitted_by: userId,
-          players: { rows: report.rows, missing: report.missing, changes },
+          lobby_id: row.id, game_id: g?.id ?? null, public_match_id: result.publicMatchId, status: report.status === "green" ? "yellow" : report.status, submitted_by: userId,
+          players: { rows: report.rows, missing: report.missing, changes, shared: sharedFlags },
         } as never);
         if (error) console.error("Review flag failed", error);
         toast.success(changes.length ? "Result saved. Player names were updated automatically." : "Result saved. An admin will double-check the player names.");
@@ -360,6 +370,9 @@ export function LobbyResultUpload({ row, seats, userId, onDone }: { row: LfgRow;
               </div>
             );
           })}
+          {sharedNotes.map((n) => (
+            <p key={`${n.rowIndex}-${n.kind}`} className="flex items-start gap-2 text-sm text-muted-foreground"><AlertTriangle className="mt-0.5 size-4 shrink-0 text-primary" /> {sharedNoteText(n)}</p>
+          ))}
           {report.missing.map((v) => (
             <p key={v.seatIndex} className="flex items-center gap-2 text-sm text-destructive"><AlertTriangle className="size-4" /> {v.seatName} ({v.games} games) is seated but not on the screenshot.</p>
           ))}

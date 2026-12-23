@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { loadSharedNames } from "@/lib/shared-names-data";
+import { isSharedName } from "@/lib/shared-names";
 
 /**
  * Build a normalized "shape" key for fuzzy matching: lowercased, with
@@ -121,7 +123,7 @@ function safeSingleEdit(a: string, b: string): boolean {
  */
 export async function normalizeNames<T extends { player_name: string }>(rows: T[], preferredNames: string[] = []): Promise<T[]> {
   if (!rows.length) return rows;
-  const { names, aliases } = await loadMasterData();
+  const [{ names, aliases }, shared] = await Promise.all([loadMasterData(), loadSharedNames()]);
   const preferred = preferredNames.map((name) => name.trim()).filter((name) => name && !/^unknown player( name)?$/i.test(name));
   const master = Array.from(new Map([...preferred, ...names].map((name) => [name.toLowerCase(), name])).values());
   if (!master.length && !aliases.size) return rows;
@@ -134,7 +136,8 @@ export async function normalizeNames<T extends { player_name: string }>(rows: T[
   return rows.map((row) => {
     const raw = row.player_name?.trim();
     if (!raw) return row;
-    const alias = aliases.get(raw.toLowerCase());
+    // A name several players share is never redirected by a remembered correction.
+    const alias = isSharedName(raw, shared) ? undefined : aliases.get(raw.toLowerCase());
     if (alias && alias.toLowerCase() !== raw.toLowerCase()) return { ...row, player_name: alias };
     const exact = byLower.get(raw.toLowerCase());
     if (exact) return exact === raw ? row : { ...row, player_name: exact };

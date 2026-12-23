@@ -1739,6 +1739,37 @@ export type Database = {
         }
         Relationships: []
       }
+      shared_player_names: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          display_name: string
+          id: string
+          name_key: string
+          note: string | null
+          player_key: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          display_name: string
+          id?: string
+          name_key: string
+          note?: string | null
+          player_key: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          display_name?: string
+          id?: string
+          name_key?: string
+          note?: string | null
+          player_key?: string
+        }
+        Relationships: []
+      }
       sp_events: {
         Row: {
           action_type: string
@@ -2726,6 +2757,7 @@ export type Database = {
         Returns: boolean
       }
       is_match_staff: { Args: { _uid: string }; Returns: boolean }
+      is_shared_player_name: { Args: { p_name: string }; Returns: boolean }
       is_tournament_host: { Args: { _uid: string }; Returns: boolean }
       is_tournament_moderator: { Args: { _uid: string }; Returns: boolean }
       league_void_actor_for: {

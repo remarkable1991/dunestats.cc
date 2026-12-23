@@ -29,6 +29,9 @@ import { Upload as UploadIcon, Loader2, CheckCircle2, Maximize2, GripVertical, T
 import exampleMatch from "@/assets/example-match.png.asset.json";
 import { EloDeltaLine, TournamentTag } from "@/components/EloDelta";
 import { useUploaderIdentity } from "@/components/UploaderIdentityDialog";
+import { SharedNamePicker } from "@/components/SharedNamePicker";
+import { loadSharedNames } from "@/lib/shared-names-data";
+import { isSharedName } from "@/lib/shared-names";
 import { PendingTournamentGames } from "@/components/PendingTournamentGames";
 import { PendingLfgGames } from "@/components/PendingLfgGames";
 
@@ -81,6 +84,8 @@ function UploadPage() {
   const [parsing, setParsing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rows, setRows] = useState<Row[]>(emptyRows());
+  /** Which player the uploader chose for a name several players share, by row. */
+  const [sharedPicked, setSharedPicked] = useState<Record<number, string>>({});
   const [board, setBoard] = useState<"base" | "uprising">("uprising");
   const [hasIx, setHasIx] = useState(false);
   const [hasEpic, setHasEpic] = useState(false);
@@ -175,6 +180,7 @@ function UploadPage() {
     resetUploaderIdentity();
     setFile(f);
     setRows(emptyRows());
+    setSharedPicked({});
     setScanned(false);
     setAdjusted(false);
     setDuplicateCandidate(null);
@@ -217,6 +223,7 @@ function UploadPage() {
       for (let i = 0; i < detected.length; i++) {
         if (detected[i].player_name !== rawDetected[i].player_name) { didAdjust = true; break; }
       }
+      setSharedPicked({});
       setRows(clampRows(detected));
       setScanned(true);
       setAdjusted(didAdjust);
@@ -311,6 +318,11 @@ function UploadPage() {
     if (leagueLobby && !leagueLobby.confirmed) {
       document.getElementById("league-lobby-choice")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return toast.error("Choose which League lobby this match belongs to, or pick “None of these”, before submitting.");
+    }
+    const sharedList = await loadSharedNames();
+    if (rows.some((r, i) => isSharedName(r.player_name, sharedList) && sharedPicked[i] !== r.player_name)) {
+      document.getElementById("shared-name-choice")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return toast.error("Several players use one of these names. Choose which player it was before submitting.");
     }
     const dupLeaders = duplicateLeaders(rows.map((r) => r.leader_name));
     if (dupLeaders.length && !confirm(`The same leader is listed more than once (${dupLeaders.join(", ")}). Submit anyway? The match will be marked "Needs review".`)) return;
@@ -850,6 +862,13 @@ function UploadPage() {
                 {leagueLobby && !leagueLobby.confirmed && (
                   <p className="mt-4 rounded border border-primary/50 bg-primary/10 p-2 text-sm">Confirm the League lobby above (or choose “None of these”) to submit.</p>
                 )}
+                <div id="shared-name-choice">
+                  <SharedNamePicker
+                    names={rows.map((r) => r.player_name)}
+                    picked={sharedPicked}
+                    onPick={(i, name) => { update(i, { player_name: name }); setSharedPicked((p) => ({ ...p, [i]: name })); }}
+                  />
+                </div>
                 {duplicateLeaders(rows.map((r) => r.leader_name)).length > 0 && (
                   <p className="mt-4 rounded border border-destructive/50 bg-destructive/10 p-2 text-sm text-destructive">
                     The same leader appears more than once. Check the leaders — if you submit anyway, the match is marked "Needs review".
