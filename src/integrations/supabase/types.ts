@@ -2649,6 +2649,13 @@ export type Database = {
         Args: { p_notification_type: string; p_reference_id?: string }
         Returns: undefined
       }
+      get_achievement_points_ledger: {
+        Args: { p_season_id?: number }
+        Returns: {
+          ap: number
+          player_key: string
+        }[]
+      }
       get_activity_achievements: {
         Args: { p_player_key: string; p_season_id: number }
         Returns: Json
@@ -2692,6 +2699,14 @@ export type Database = {
       get_donator_player_keys: {
         Args: { p_player_keys: string[] }
         Returns: string[]
+      }
+      get_league_star_inputs: {
+        Args: { p_season?: number }
+        Returns: {
+          games: Json
+          player_key: string
+          season: number
+        }[]
       }
       get_player_achievements: { Args: { p_player_key: string }; Returns: Json }
       get_player_achievements_season: {
