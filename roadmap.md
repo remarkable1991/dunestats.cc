@@ -100,3 +100,8 @@
 - [x] Public shared-name list with main-admin management; preserve capitals but use seated identity for shared names, and ask on ambiguous uploads.
 - [x] Block automatic Discord-link replacement and broad player renames for watched names; database guard exercised in a rolled-back test.
 - [ ] Update the external Discord bot to consult shared_player_names before attributing a result — waits on its source code, which is not in this project.
+
+# Stars and AP ledger
+- [ ] Add separate Stars and AP tabs beside SP, with seasonal and lifetime views and shareable filters.
+- [ ] Reuse profile star scoring and unlocked achievement reward amounts without changing SP or achievements.
+- [ ] Verify public totals, ranking rules, tabs, filters and phone layout.
