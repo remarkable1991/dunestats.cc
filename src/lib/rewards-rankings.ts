@@ -1,15 +1,15 @@
-import { leagueStars, type StarFormatRow, type StarGame, type StarRank } from "./league-stars";
+import { totalLeagueStars, starRank, type LeagueStarCounts, type StarFormatRow, type StarRank } from "./league-stars";
 
-export type StarInput = { player_key: string; season: number; games: StarGame[] };
+export type StarInput = LeagueStarCounts & { player_key: string; season: number };
 export type RewardRankingRow = { player_key: string; display_name: string; value: number; rank: number; tier: StarRank | null };
 
 /** Lifetime stars add the existing seasonal totals, without moving season rank thresholds. */
-export function starTotals(inputs: readonly StarInput[], formats: readonly StarFormatRow[], now: number) {
+export function starTotals(inputs: readonly StarInput[], formats: readonly StarFormatRow[]) {
   const totals = new Map<string, { value: number; tier: StarRank | null }>();
   for (const input of inputs) {
-    const scored = leagueStars(input.games, formats, input.season, now);
+    const stars = totalLeagueStars(input, formats, input.season);
     const previous = totals.get(input.player_key);
-    totals.set(input.player_key, { value: (previous?.value ?? 0) + scored.stars, tier: scored.rank });
+    totals.set(input.player_key, { value: (previous?.value ?? 0) + stars, tier: starRank(stars) });
   }
   return totals;
 }

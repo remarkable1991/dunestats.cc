@@ -161,6 +161,37 @@ const LEADER_KEY = new Map<string, string>([
   [norm("Reverend Mother Jessica"), "Lady Jessica"],
 ]);
 
+export type LeagueStarCounts = {
+  formats: { id: number; plays: number; wins: number }[];
+  leaders: { name: string; plays: number; wins: number }[];
+  opponents: number;
+  rivals: number;
+  days: number;
+  streak: number;
+};
+
+/** Shared scoring for public profile detail and compact ledger summaries. */
+export function totalLeagueStars(counts: LeagueStarCounts, formats: readonly StarFormatRow[], season: number): number {
+  const seasonalIds = new Set(seasonStarFormats(formats, season).map((f) => f.id));
+  let total = counts.formats.filter((f) => seasonalIds.has(f.id)).reduce((sum, f) =>
+    sum + starsFor(f.plays, FORMAT_PLAYED_TIERS) + starsFor(f.wins, FORMAT_WIN_TIERS), 0);
+  const leaders = new Map<string, { plays: number; wins: number }>();
+  for (const entry of counts.leaders) {
+    const name = LEADER_KEY.get(norm(entry.name));
+    if (!name) continue;
+    const previous = leaders.get(name);
+    leaders.set(name, { plays: (previous?.plays ?? 0) + entry.plays, wins: (previous?.wins ?? 0) + entry.wins });
+  }
+  for (const group of ["base", "ix", "uprising"] as const) {
+    const names = STAR_LEADERS[group];
+    const played = names.reduce((sum, name) => sum + Math.min(3, leaders.get(name)?.plays ?? 0), 0);
+    const won = names.reduce((sum, name) => sum + Math.min(2, leaders.get(name)?.wins ?? 0), 0);
+    total += starsFor(played, leaderPlayTiers(names.length)) + starsFor(won, leaderWinTiers(names.length));
+  }
+  return total + starsFor(counts.opponents, OPPONENT_TIERS) + starsFor(counts.rivals, RIVAL_TIERS)
+    + starsFor(counts.days, ACTIVE_DAY_TIERS) + starsFor(counts.streak, STREAK_TIERS);
+}
+
 export function starRank(stars: number): StarRank | null {
   return [...STAR_RANKS].reverse().find((item) => stars >= item.at)?.rank ?? null;
 }
@@ -279,7 +310,14 @@ export function leagueStars(games: readonly StarGame[], formatRows: readonly Sta
     .sort((a, b) => Math.min(a.plays, 3) - Math.min(b.plays, 3) || Math.min(a.wins, 2) - Math.min(b.wins, 2) || a.name.localeCompare(b.name))
     .slice(0, 3);
   const all = [...formats.flatMap((f) => [f.played, f.won]), ...leaderSets.flatMap((s) => [s.played, s.won]), ...community, ...daily.goals];
-  const stars = all.reduce((sum, g) => sum + g.stars, 0);
+  const stars = totalLeagueStars({
+    formats: [...perFormat].map(([id, count]) => ({ id, plays: count.games, wins: count.wins })),
+    leaders: [...leaderCount].map(([name, count]) => ({ name, ...count })),
+    opponents: opponentGames.size,
+    rivals: rivals.reduce((sum, r) => sum + r.games, 0),
+    days: dailyCounts.activeDays,
+    streak: dailyCounts.bestStreak,
+  }, formatRows, season);
   const upcoming = STAR_RANKS.find((item) => stars < item.at) ?? null;
   return {
     stars,
