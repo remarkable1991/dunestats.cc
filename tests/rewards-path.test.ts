@@ -11,6 +11,13 @@ describe("rewards paths", () => {
     expect(parseRewardsPath("lifetime")).toEqual({ tab: "lifetime", seasonId: null, editionId: null });
   });
 
+  it.each(["stars", "ap"] as const)("opens the %s ranking at its SP ledger location", (tab) => {
+    expect(parseRewardsPath(tab)).toEqual({ tab, seasonId: null, editionId: null });
+    expect(parseRewardsPath(`${tab}/1`)).toEqual({ tab, seasonId: 1, editionId: null });
+    expect(rewardsSplat(tab, 1)).toBe(`${tab}/1`);
+    expect(rewardsSplat(tab)).toBe(tab);
+  });
+
   it.each(["recruiters-winter2026", "recruiters/winter-2026"])("opens Winter 2026 from %s", (path) => {
     expect(parseRewardsPath(path)).toEqual({ tab: "recruiters", seasonId: null, editionId: "winter-2026" });
   });

@@ -36,9 +36,20 @@ import { useSearchState } from "@/lib/url-state";
 import { useRoles } from "@/hooks/use-roles";
 import { toast } from "sonner";
 import { activeRecruitEdition, parseRewardsPath, rewardsHead, rewardsSplat, type RewardsTab } from "@/lib/rewards-path";
+import { RewardsRanking } from "@/components/RewardsRanking";
+import { rewardsRankingOptions } from "@/lib/rewards-rankings-query";
 
 export const Route = createFileRoute("/rewards/$")({
   validateSearch: (search: Record<string, unknown>) => search,
+  loaderDeps: ({ search }) => ({ scope: search["scope"] === "lifetime" ? "lifetime" as const : "seasonal" as const }),
+  loader: async ({ context, params, deps }) => {
+    const path = parseRewardsPath(params._splat);
+    if (path.tab === "stars" || path.tab === "ap") {
+      await context.queryClient.ensureQueryData(rewardsRankingOptions(path.tab, deps.scope, path.seasonId));
+    }
+  },
+  errorComponent: () => <div className="container py-10"><h1 className="font-display text-2xl">Rewards ranking unavailable</h1><p className="mt-2 text-muted-foreground">Please reload the page to try again.</p></div>,
+  notFoundComponent: () => <div className="container py-10">Rewards page not found.</div>,
   head: ({ params }) => rewardsHead(params._splat),
   component: RewardsPage,
 });
@@ -70,7 +81,7 @@ function RewardsPage() {
     });
   };
   const setTab = (nextTab: RewardsTab) => {
-    goTo(nextTab, nextTab === "seasonal" ? path.seasonId : null, nextTab === "recruiters" ? path.editionId : null);
+    goTo(nextTab, nextTab === "seasonal" || nextTab === "stars" || nextTab === "ap" ? path.seasonId : null, nextTab === "recruiters" ? path.editionId : null);
   };
 
   const currentSeason = useMemo(() => {
@@ -129,7 +140,7 @@ function RewardsPage() {
 
         <Tabs value={tab} onValueChange={(v) => setTab(v as RewardsTab)}>
           <div className="flex flex-wrap items-center gap-3 mb-4">
-            <TabsList className="bg-card/60 border border-border/60">
+            <TabsList className="h-auto w-full flex-wrap justify-start bg-card/60 border border-border/60 sm:w-auto">
               <TabsTrigger value="seasonal" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">
                 Seasonal {viewedSeason ? `· ${viewedSeason.name}` : ""}
               </TabsTrigger>
@@ -139,10 +150,12 @@ function RewardsPage() {
               <TabsTrigger value="recruiters" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">
                 Recruiters
               </TabsTrigger>
+              <TabsTrigger value="stars" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">Stars</TabsTrigger>
+              <TabsTrigger value="ap" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">AP</TabsTrigger>
             </TabsList>
 
             {tab !== "recruiters" && (
-              <div className="flex items-center gap-2 ml-auto">
+              <div className="flex flex-wrap items-center gap-2 sm:ml-auto">
                 <Input
                   value={q}
                   onChange={(e) => setQ(e.target.value)}
@@ -184,6 +197,10 @@ function RewardsPage() {
           <TabsContent value="lifetime">
             <LedgerTable rows={filtered} column="lifetime_sp" loading={loading} />
           </TabsContent>
+          {(tab === "stars" || tab === "ap") && <TabsContent value={tab}>
+            <RewardsRanking tab={tab} seasonId={path.seasonId} q={q} unclaimedOnly={unclaimedOnly} players={rows}
+              onSeasonChange={(id) => goTo(tab, id)} />
+          </TabsContent>}
 
           <TabsContent value="recruiters">
             <RecruiterBoard
@@ -193,7 +210,7 @@ function RewardsPage() {
           </TabsContent>
         </Tabs>
 
-        {tab !== "recruiters" && (
+        {(tab === "seasonal" || tab === "lifetime") && (
           <p className="text-xs text-muted-foreground mt-4 flex items-center gap-2">
             <HelpCircle className="size-3.5" />
             Historical matches before July 1, 2026 count toward Lifetime Rewards at 10% value. Seasonal totals start fresh.
