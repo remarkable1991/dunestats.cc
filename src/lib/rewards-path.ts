@@ -1,6 +1,6 @@
 import { RECRUIT_EDITIONS, editionStatus, type RecruitEdition } from "@/lib/recruitment";
 
-export type RewardsTab = "seasonal" | "lifetime" | "recruiters";
+export type RewardsTab = "seasonal" | "lifetime" | "recruiters" | "stars" | "ap";
 
 export type RewardsPath = {
   tab: RewardsTab;
@@ -23,6 +23,10 @@ export function parseRewardsPath(splat: string | undefined, now = Date.now()): R
   const second = parts[1]?.toLowerCase() ?? "";
 
   if (first === "lifetime") return { tab: "lifetime", seasonId: null, editionId: null };
+  if (first === "stars" || first === "ap") {
+    const seasonId = /^-?\d+$/.test(second) ? Number(second) : null;
+    return { tab: first, seasonId, editionId: null };
+  }
 
   if (first === "recruiters" || first.startsWith("recruiters-")) {
     const editionSlug = first === "recruiters" ? second : first.slice("recruiters-".length);
@@ -42,6 +46,7 @@ export function parseRewardsPath(splat: string | undefined, now = Date.now()): R
 
 export function rewardsSplat(tab: RewardsTab, seasonId?: number | null, editionId?: RecruitEdition["id"] | null): string {
   if (tab === "lifetime") return "lifetime";
+  if (tab === "stars" || tab === "ap") return seasonId == null ? tab : `${tab}/${seasonId}`;
   if (tab === "recruiters") {
     if (!editionId) return "recruiters";
     return `recruiters-${editionId.replace("-", "")}`;
@@ -53,7 +58,9 @@ export function rewardsHead(splat: string | undefined) {
   const path = parseRewardsPath(splat);
   const edition = RECRUIT_EDITIONS.find((item) => item.id === path.editionId);
   const title =
-    path.tab === "lifetime"
+    path.tab === "stars" || path.tab === "ap"
+      ? `${path.tab === "stars" ? "League Stars" : "Achievement Points"} Rankings · DuneStats`
+      : path.tab === "lifetime"
       ? "Lifetime Rewards · Strategy Arena"
       : path.tab === "recruiters"
         ? `${edition?.label ?? "Current"} Recruiter Competition · Strategy Arena`
@@ -61,7 +68,9 @@ export function rewardsHead(splat: string | undefined) {
           ? `Season ${path.seasonId} Rewards Ledger · Strategy Arena`
           : "Seasonal Rewards Ledger · Strategy Arena";
   const description =
-    path.tab === "recruiters"
+    path.tab === "stars" || path.tab === "ap"
+      ? "Seasonal and lifetime League Stars and Achievement Points rankings. Achievement Points are hypothetical rewards, separate from actual Strategy Points."
+      : path.tab === "recruiters"
       ? `${edition?.label ?? "Current"} recruiter standings, competition rules and community prizes.`
       : path.tab === "lifetime"
         ? "All-time Strategy Points earned by playing, uploading, verifying, competing and recruiting."

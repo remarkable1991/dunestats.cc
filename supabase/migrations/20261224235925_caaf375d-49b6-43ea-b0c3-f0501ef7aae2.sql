@@ -1,0 +1,1 @@
+ALTER FUNCTION public.get_achievement_points_ledger(integer) SECURITY INVOKER;
