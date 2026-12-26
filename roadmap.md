@@ -110,3 +110,8 @@
 - [x] Consolidate SP into one tab with Seasonal/Lifetime controls; keep legacy links and Recruiters.
 - [x] Add tab-specific explanations and preserve player title colors and tournament champion trophies.
 - [x] Verify 21 focused tests, desktop/353px interactions, historical seasons, legacy links, title colors and champion trophies; build OK.
+
+# Seasonal SP synchronization
+- [ ] Rebuild non-legacy seasonal SP from event history without changing lifetime totals or historical legacy standings.
+- [ ] Keep bot awards, site awards, reversals and player/season moves synchronized without double-counting.
+- [ ] Verify rollback-only trigger cases, all seasonal totals and Spellcastermax’s Rewards display.
