@@ -8,6 +8,15 @@ export type RewardsPath = {
   editionId: RecruitEdition["id"] | null;
 };
 
+/** Legacy lifetime links always select lifetime, even with a stale scope parameter. */
+export function rewardsPeriod(path: RewardsPath, scope: unknown): "seasonal" | "lifetime" {
+  return path.tab === "lifetime" || scope === "lifetime" ? "lifetime" : "seasonal";
+}
+
+export function rewardsMainTab(path: RewardsPath): "sp" | "stars" | "ap" | "recruiters" {
+  return path.tab === "seasonal" || path.tab === "lifetime" ? "sp" : path.tab;
+}
+
 export function activeRecruitEdition(now = Date.now()): RecruitEdition {
   return (
     RECRUIT_EDITIONS.find((edition) => editionStatus(edition, now) === "active") ??
@@ -39,7 +48,7 @@ export function parseRewardsPath(splat: string | undefined, now = Date.now()): R
     };
   }
 
-  const seasonSlug = first === "seasonal" || first === "season" ? second : first.startsWith("season-") ? first.slice(7) : "";
+  const seasonSlug = first === "sp" || first === "seasonal" || first === "season" ? second : first.startsWith("season-") ? first.slice(7) : "";
   const parsedSeason = /^\d+$/.test(seasonSlug) ? Number(seasonSlug) : null;
   return { tab: "seasonal", seasonId: parsedSeason, editionId: null };
 }

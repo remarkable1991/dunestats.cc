@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { SpLearnMore } from "@/components/SpLearnMore";
 import { Sparkles, CheckCircle2, HelpCircle, Gift, Trophy, ImageIcon, UserPlus, Coins } from "lucide-react";
@@ -35,8 +36,10 @@ import {
 import { useSearchState } from "@/lib/url-state";
 import { useRoles } from "@/hooks/use-roles";
 import { toast } from "sonner";
-import { activeRecruitEdition, parseRewardsPath, rewardsHead, rewardsSplat, type RewardsTab } from "@/lib/rewards-path";
+import { activeRecruitEdition, parseRewardsPath, rewardsHead, rewardsSplat, rewardsMainTab, rewardsPeriod, type RewardsTab } from "@/lib/rewards-path";
 import { RewardsRanking } from "@/components/RewardsRanking";
+import { RewardsPlayerName } from "@/components/RewardsPlayerName";
+import { useChampions } from "@/lib/champions";
 import { rewardsRankingOptions } from "@/lib/rewards-rankings-query";
 
 export const Route = createFileRoute("/rewards/$")({
@@ -63,6 +66,8 @@ function RewardsPage() {
   const navigate = useNavigate();
   const path = parseRewardsPath(Route.useParams()._splat);
   const tab = path.tab;
+  const mainTab = rewardsMainTab(path);
+  const scope = rewardsPeriod(path, Route.useSearch()["scope"]);
   const ledgerQuery = useQuery({ queryKey: REWARDS_LEDGER_KEY, queryFn: fetchRewardsLedger, staleTime: REWARDS_STALE_MS });
   const seasonsQuery = useQuery({ queryKey: ["rewards-seasons"], queryFn: fetchRewardsSeasons, staleTime: 5 * 60_000 });
   const rows = ledgerQuery.data?.rows ?? NO_ROWS;
@@ -75,13 +80,23 @@ function RewardsPage() {
     void navigate({
       to: "/rewards/$",
       params: { _splat: rewardsSplat(nextTab, nextSeasonId, nextEditionId) },
-      search: (prev: Record<string, unknown>) => prev,
+      search: (prev: Record<string, unknown>) => ({ ...prev, scope, page: 1 }),
       replace: true,
       resetScroll: false,
     });
   };
-  const setTab = (nextTab: RewardsTab) => {
-    goTo(nextTab, nextTab === "seasonal" || nextTab === "stars" || nextTab === "ap" ? path.seasonId : null, nextTab === "recruiters" ? path.editionId : null);
+  const setTab = (nextTab: "sp" | "stars" | "ap" | "recruiters") => {
+    const target = nextTab === "sp" ? scope === "lifetime" ? "lifetime" : "seasonal" : nextTab;
+    goTo(target, target === "seasonal" || target === "stars" || target === "ap" ? path.seasonId : null, target === "recruiters" ? path.editionId : null);
+  };
+  const setSpPeriod = (period: "seasonal" | "lifetime") => {
+    void navigate({
+      to: "/rewards/$",
+      params: { _splat: rewardsSplat(period, period === "seasonal" ? seasonId : null) },
+      search: (prev: Record<string, unknown>) => ({ ...prev, scope: period, page: 1 }),
+      replace: true,
+      resetScroll: false,
+    });
   };
 
   const currentSeason = useMemo(() => {
@@ -119,10 +134,10 @@ function RewardsPage() {
       if (needle && !r.display_name.toLowerCase().includes(needle)) return false;
       return true;
     });
-    const key: keyof SpRow = tab === "lifetime" ? "lifetime_sp" : "seasonal_sp";
+    const key: keyof SpRow = scope === "lifetime" ? "lifetime_sp" : "seasonal_sp";
     list = [...list].sort((a, b) => (b[key] as number) - (a[key] as number));
     return list;
-  }, [rows, q, unclaimedOnly, tab, seasonSp]);
+  }, [rows, q, unclaimedOnly, scope, seasonSp]);
 
   return (
     <div className="min-h-screen">
@@ -134,24 +149,20 @@ function RewardsPage() {
           <SpLearnMore className="ml-auto" />
         </div>
         <p className="text-muted-foreground mb-6">
-          SP (Strategy Points) are separate from Elo — they reward playing, uploading, verifying matches, competing and recruiting.
-          Uploading a match and verifying it give the <span className="text-foreground">identical</span> reward.
+          Explore Strategy Points, League Stars and Achievement Points. Each has seasonal and lifetime standings, separate from Elo.
         </p>
 
-        <Tabs value={tab} onValueChange={(v) => setTab(v as RewardsTab)}>
+        <Tabs value={mainTab} onValueChange={(v) => setTab(v as "sp" | "stars" | "ap" | "recruiters")}>
           <div className="flex flex-wrap items-center gap-3 mb-4">
             <TabsList className="h-auto w-full flex-wrap justify-start bg-card/60 border border-border/60 sm:w-auto">
-              <TabsTrigger value="seasonal" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">
-                Seasonal {viewedSeason ? `· ${viewedSeason.name}` : ""}
-              </TabsTrigger>
-              <TabsTrigger value="lifetime" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">
-                Lifetime
-              </TabsTrigger>
-              <TabsTrigger value="recruiters" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">
-                Recruiters
+              <TabsTrigger value="sp" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">
+                SP
               </TabsTrigger>
               <TabsTrigger value="stars" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">Stars</TabsTrigger>
               <TabsTrigger value="ap" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">AP</TabsTrigger>
+              <TabsTrigger value="recruiters" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground">
+                Recruiters
+              </TabsTrigger>
             </TabsList>
 
             {tab !== "recruiters" && (
@@ -172,7 +183,26 @@ function RewardsPage() {
             )}
           </div>
 
-          <TabsContent value="seasonal">
+          <TabsContent value="sp" className="space-y-4">
+            <div className="flex rounded-md border border-border/60 bg-card/60 p-1 w-fit" aria-label="Ranking period">
+              <Button size="sm" variant={scope === "seasonal" ? "default" : "ghost"} aria-pressed={scope === "seasonal"}
+                onClick={() => setSpPeriod("seasonal")}>Seasonal</Button>
+              <Button size="sm" variant={scope === "lifetime" ? "default" : "ghost"} aria-pressed={scope === "lifetime"}
+                onClick={() => setSpPeriod("lifetime")}>Lifetime</Button>
+            </div>
+            <div className="rounded-lg border border-border/60 bg-secondary/20 p-4">
+              <h2 className="mb-1 flex items-center gap-2 font-display text-lg">
+                <Sparkles className="size-5 text-sand" />
+                {scope === "lifetime" ? "Lifetime" : viewedSeason?.name ?? "Seasonal"} Strategy Points
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                SP rewards playing, uploading, verifying matches, competing and recruiting — independently of Elo.
+                Uploading and verifying a match give the same reward.
+                {scope === "seasonal" ? " Seasonal standings start fresh each season." : " Lifetime standings combine your earned SP across seasons."}
+              </p>
+              <p className="mt-2 text-xs text-muted-foreground">Player name colors always reflect lifetime SP titles, not Stars or AP.</p>
+            </div>
+            {scope === "seasonal" && <>
             <div className="mb-3 flex flex-wrap items-center gap-3">
               {startedSeasons.length > 1 && (
                 <select
@@ -192,10 +222,8 @@ function RewardsPage() {
               <SeasonPrizePool seasonId={seasonId} />
             </div>
             <LedgerTable rows={filtered} column="seasonal_sp" loading={loading || seasonsQuery.isPending || seasonSpQuery.isPending} />
-          </TabsContent>
-
-          <TabsContent value="lifetime">
-            <LedgerTable rows={filtered} column="lifetime_sp" loading={loading} />
+            </>}
+            {scope === "lifetime" && <LedgerTable rows={filtered} column="lifetime_sp" loading={loading} />}
           </TabsContent>
           {(tab === "stars" || tab === "ap") && <TabsContent value={tab}>
             <RewardsRanking tab={tab} seasonId={path.seasonId} q={q} unclaimedOnly={unclaimedOnly} players={rows}
@@ -230,6 +258,7 @@ function LedgerTable({
   column: "seasonal_sp" | "lifetime_sp";
   loading: boolean;
 }) {
+  const champions = useChampions();
   return (
     <Card className="p-0 overflow-hidden border-border/60 bg-card/70 shadow-arena">
       <div className="overflow-x-auto">
@@ -262,15 +291,8 @@ function LedgerTable({
                 <tr key={r.player_key} className="border-t border-border/40 hover:bg-secondary/30">
                   <td className="px-4 py-3 tabular-nums text-muted-foreground">{i + 1}</td>
                   <td className="px-4 py-3 font-medium">
-                    <Link
-                      to="/players/$key"
-                      params={{ key: r.player_key }}
-                      className="hover:underline underline-offset-2"
-                      style={{ color: titleColor(r.lifetime_sp) }}
-                      title={`Lifetime: ${r.lifetime_sp.toLocaleString()} Rewards`}
-                    >
-                      {r.display_name}
-                    </Link>
+                    <RewardsPlayerName playerKey={r.player_key} name={r.display_name}
+                      lifetimeSp={r.lifetime_sp} champions={champions} />
                   </td>
                   <td className="px-4 py-3">
                     {r.is_claimed ? (

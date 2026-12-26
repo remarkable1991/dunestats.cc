@@ -105,3 +105,8 @@
 - [x] Add separate Stars and AP tabs beside SP, with seasonal and lifetime views and shareable filters.
 - [x] Reuse profile star scoring and unlocked achievement reward amounts without changing SP or achievements.
 - [x] Verify 35 focused tests, 97 live AP/profile comparisons, nine Stars/profile comparisons, tab switching, filters, pagination and 353px layout; build OK.
+
+# Rewards navigation cleanup
+- [x] Consolidate SP into one tab with Seasonal/Lifetime controls; keep legacy links and Recruiters.
+- [x] Add tab-specific explanations and preserve player title colors and tournament champion trophies.
+- [x] Verify 21 focused tests, desktop/353px interactions, historical seasons, legacy links, title colors and champion trophies; build OK.

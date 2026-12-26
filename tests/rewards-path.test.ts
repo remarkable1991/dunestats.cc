@@ -1,7 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { activeRecruitEdition, parseRewardsPath, rewardsSplat } from "@/lib/rewards-path";
+import { activeRecruitEdition, parseRewardsPath, rewardsSplat, rewardsMainTab, rewardsPeriod } from "@/lib/rewards-path";
 
 describe("rewards paths", () => {
+  it("groups legacy SP links into one tab without losing their period", () => {
+    const lifetime = parseRewardsPath("lifetime");
+    expect(rewardsMainTab(lifetime)).toBe("sp");
+    expect(rewardsPeriod(lifetime, "seasonal")).toBe("lifetime");
+    const seasonal = parseRewardsPath("season-1");
+    expect(rewardsMainTab(seasonal)).toBe("sp");
+    expect(rewardsPeriod(seasonal, undefined)).toBe("seasonal");
+    expect(rewardsPeriod(seasonal, "lifetime")).toBe("lifetime");
+  });
+
+  it("accepts the SP alias and preserves Stars/AP period selection", () => {
+    expect(parseRewardsPath("sp/1")).toEqual({ tab: "seasonal", seasonId: 1, editionId: null });
+    for (const tab of ["stars", "ap"] as const) {
+      expect(rewardsMainTab(parseRewardsPath(tab))).toBe(tab);
+      expect(rewardsPeriod(parseRewardsPath(tab), "lifetime")).toBe("lifetime");
+      expect(rewardsPeriod(parseRewardsPath(tab), "invalid")).toBe("seasonal");
+    }
+  });
   it("opens the current seasonal ledger by default and for unknown paths", () => {
     expect(parseRewardsPath(undefined)).toEqual({ tab: "seasonal", seasonId: null, editionId: null });
     expect(parseRewardsPath("not-a-ledger")).toEqual({ tab: "seasonal", seasonId: null, editionId: null });

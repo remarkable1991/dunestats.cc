@@ -1,4 +1,3 @@
-import { Link } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { Star, Trophy } from "lucide-react";
@@ -9,6 +8,8 @@ import { useSearchState } from "@/lib/url-state";
 import { rewardsRankingOptions } from "@/lib/rewards-rankings-query";
 import { rankRewardRows, starTotals } from "@/lib/rewards-rankings";
 import type { SpRow } from "@/lib/rewards-data";
+import { useChampions } from "@/lib/champions";
+import { RewardsPlayerName } from "@/components/RewardsPlayerName";
 
 export function RewardsRanking({ tab, seasonId, q, unclaimedOnly, players, onSeasonChange }: {
   tab: "stars" | "ap"; seasonId: number | null; q: string; unclaimedOnly: boolean;
@@ -17,6 +18,7 @@ export function RewardsRanking({ tab, seasonId, q, unclaimedOnly, players, onSea
   const [rawScope, setScope] = useSearchState<string>("scope", "seasonal");
   const scope = rawScope === "lifetime" ? "lifetime" : "seasonal";
   const [rawPage, setPage] = useSearchState<number>("page", 1);
+  const champions = useChampions();
   const { data } = useSuspenseQuery(rewardsRankingOptions(tab, scope, seasonId));
   const names = useMemo(() => new Map(players.map((p) => [p.player_key, p])), [players]);
   const ranked = useMemo(() => {
@@ -57,6 +59,7 @@ export function RewardsRanking({ tab, seasonId, q, unclaimedOnly, players, onSea
         ? scope === "lifetime" ? "The sum of your League Stars from every season. Season rank badges stay on the seasonal view."
           : "The same League Stars and Bronze–Diamond ranks shown on player profiles. Stars keep counting beyond Diamond."
         : "AP adds the displayed reward amount for each unlocked achievement tier. These are hypothetical points — no SP is paid or added to your balance."}</p>
+      {tab === "stars" && <p className="mt-2 text-xs text-muted-foreground">Earn stars through League games and wins across formats, leader mastery, daily play and opponents. Stars are separate from SP and Elo; check-ins do not count.</p>}
       {tab === "ap" && <p className="mt-2 text-xs text-muted-foreground">Only achievements with an existing reward amount contribute. Unfinished tiers and achievements without an amount give 0 AP.</p>}
     </div>
     <Card className="overflow-hidden border-border/60 bg-card/70 shadow-arena">
@@ -70,7 +73,8 @@ export function RewardsRanking({ tab, seasonId, q, unclaimedOnly, players, onSea
           {filtered.slice((page - 1) * 50, page * 50).map((r) => <tr key={r.player_key} className="border-t border-border/40 hover:bg-secondary/30">
             <td className="px-2 py-3 tabular-nums text-muted-foreground">{r.rank}</td>
             <td className="min-w-0 px-2 py-3">
-              <Link to="/players/$key" params={{ key: r.player_key }} className="block truncate font-medium hover:underline underline-offset-2" title={r.display_name}>{r.display_name}</Link>
+              <RewardsPlayerName playerKey={r.player_key} name={r.display_name}
+                lifetimeSp={names.get(r.player_key)?.lifetime_sp} champions={champions} />
               {tab === "stars" && scope === "seasonal" && <div className="mt-1 flex flex-wrap items-center gap-1.5">
                 <Badge variant="outline" className="border-sand/40 text-sand text-[10px]">{r.tier ?? "Unranked"}</Badge>
                 {r.value > 120 && <span className="text-[10px] text-muted-foreground">+{r.value - 120} beyond Diamond</span>}
