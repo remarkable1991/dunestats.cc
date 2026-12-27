@@ -112,6 +112,6 @@
 - [x] Verify 21 focused tests, desktop/353px interactions, historical seasons, legacy links, title colors and champion trophies; build OK.
 
 # Seasonal SP synchronization
-- [ ] Rebuild non-legacy seasonal SP from event history without changing lifetime totals or historical legacy standings.
-- [ ] Keep bot awards, site awards, reversals and player/season moves synchronized without double-counting.
-- [ ] Verify rollback-only trigger cases, all seasonal totals and Spellcastermax’s Rewards display.
+- [x] Rebuild non-legacy seasonal SP from event history without changing lifetime totals or historical legacy standings.
+- [x] Keep bot awards, site awards, reversals and player/season moves synchronized without double-counting.
+- [x] Verify rollback-only trigger cases, zero mismatched/missing seasonal rows, 21 Rewards tests and Spellcastermax’s 15,580 seasonal / 15,660 lifetime / 80 Season 0 display on desktop and phone; build OK.
