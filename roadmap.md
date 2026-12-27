@@ -115,3 +115,8 @@
 - [x] Rebuild non-legacy seasonal SP from event history without changing lifetime totals or historical legacy standings.
 - [x] Keep bot awards, site awards, reversals and player/season moves synchronized without double-counting.
 - [x] Verify rollback-only trigger cases, zero mismatched/missing seasonal rows, 21 Rewards tests and Spellcastermax’s 15,580 seasonal / 15,660 lifetime / 80 Season 0 display on desktop and phone; build OK.
+
+# SP and AP source breakdowns
+- [ ] Add read-only source previews to SP/AP ledger totals for the selected period.
+- [ ] Show every SP/AP source on player profiles with period controls and clear adjustment labels.
+- [ ] Verify source sums, focused tests, desktop/phone interactions and build checks.

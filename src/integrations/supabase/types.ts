@@ -2726,6 +2726,10 @@ export type Database = {
           rank: number
         }[]
       }
+      get_player_sp_sources: {
+        Args: { p_player_key: string; p_season_id?: number }
+        Returns: Json
+      }
       get_player_top_opponents_for_stats: {
         Args: { p_player_key: string }
         Returns: {
