@@ -117,6 +117,6 @@
 - [x] Verify rollback-only trigger cases, zero mismatched/missing seasonal rows, 21 Rewards tests and Spellcastermax’s 15,580 seasonal / 15,660 lifetime / 80 Season 0 display on desktop and phone; build OK.
 
 # SP and AP source breakdowns
-- [ ] Add read-only source previews to SP/AP ledger totals for the selected period.
-- [ ] Show every SP/AP source on player profiles with period controls and clear adjustment labels.
-- [ ] Verify source sums, focused tests, desktop/phone interactions and build checks.
+- [x] Add read-only source previews to SP/AP ledger totals for the selected period.
+- [x] Show every SP/AP source on player profiles with period controls and clear adjustment labels.
+- [x] Verify 24 source-sum/AP comparisons per period group, 24 focused tests, desktop/phone hover/focus/tap and historical season controls; build OK.

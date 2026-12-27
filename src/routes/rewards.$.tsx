@@ -41,6 +41,7 @@ import { RewardsRanking } from "@/components/RewardsRanking";
 import { RewardsPlayerName } from "@/components/RewardsPlayerName";
 import { useChampions } from "@/lib/champions";
 import { rewardsRankingOptions } from "@/lib/rewards-rankings-query";
+import { RewardTotal } from "@/components/RewardSources";
 
 export const Route = createFileRoute("/rewards/$")({
   validateSearch: (search: Record<string, unknown>) => search,
@@ -221,9 +222,9 @@ function RewardsPage() {
               {viewedEnded && <Badge variant="outline" className="border-sand/60 text-sand bg-sand/10">🏆 {viewedSeason?.name} Concluded — Final Standings</Badge>}
               <SeasonPrizePool seasonId={seasonId} />
             </div>
-            <LedgerTable rows={filtered} column="seasonal_sp" loading={loading || seasonsQuery.isPending || seasonSpQuery.isPending} />
+            <LedgerTable rows={filtered} column="seasonal_sp" seasonId={seasonId} loading={loading || seasonsQuery.isPending || seasonSpQuery.isPending} />
             </>}
-            {scope === "lifetime" && <LedgerTable rows={filtered} column="lifetime_sp" loading={loading} />}
+            {scope === "lifetime" && <LedgerTable rows={filtered} column="lifetime_sp" seasonId={null} loading={loading} />}
           </TabsContent>
           {(tab === "stars" || tab === "ap") && <TabsContent value={tab}>
             <RewardsRanking tab={tab} seasonId={path.seasonId} q={q} unclaimedOnly={unclaimedOnly} players={rows}
@@ -253,10 +254,12 @@ function LedgerTable({
   rows,
   column,
   loading,
+  seasonId,
 }: {
   rows: SpRow[];
   column: "seasonal_sp" | "lifetime_sp";
   loading: boolean;
+  seasonId: number | null;
 }) {
   const champions = useChampions();
   return (
@@ -304,7 +307,7 @@ function LedgerTable({
                     )}
                   </td>
                   <td className="px-4 py-3 text-right tabular-nums text-sand font-medium">
-                    {(r[column] as number).toLocaleString()}
+                    <RewardTotal playerKey={r.player_key} name={r.display_name} total={r[column]} kind="sp" seasonId={seasonId} />
                   </td>
                 </tr>
               ))}

@@ -10,6 +10,7 @@ import { rankRewardRows, starTotals } from "@/lib/rewards-rankings";
 import type { SpRow } from "@/lib/rewards-data";
 import { useChampions } from "@/lib/champions";
 import { RewardsPlayerName } from "@/components/RewardsPlayerName";
+import { RewardTotal } from "@/components/RewardSources";
 
 export function RewardsRanking({ tab, seasonId, q, unclaimedOnly, players, onSeasonChange }: {
   tab: "stars" | "ap"; seasonId: number | null; q: string; unclaimedOnly: boolean;
@@ -80,7 +81,9 @@ export function RewardsRanking({ tab, seasonId, q, unclaimedOnly, players, onSea
                 {r.value > 120 && <span className="text-[10px] text-muted-foreground">+{r.value - 120} beyond Diamond</span>}
               </div>}
             </td>
-            <td className="px-2 py-3 text-right font-semibold tabular-nums text-sand">{r.value.toLocaleString()}</td>
+            <td className="px-2 py-3 text-right font-semibold tabular-nums text-sand">{tab === "ap"
+              ? <RewardTotal playerKey={r.player_key} name={r.display_name} total={r.value} kind="ap" seasonId={data.seasonId} />
+              : r.value.toLocaleString()}</td>
           </tr>)}
         </tbody>
       </table>

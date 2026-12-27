@@ -24,8 +24,10 @@ import { LeagueRankMovement } from "@/components/LeagueRankMovement";
 import { LeagueStarsCard } from "@/components/LeagueStarsCard";
 import type { LeagueRankSnapshot } from "@/lib/league-rank-history";
 import { getDonatorStatus } from "@/lib/donations.functions";
+import { ProfileRewardSources } from "@/components/RewardSources";
 
 export const Route = createFileRoute("/players/$key")({
+  validateSearch: (search: Record<string, unknown>) => search,
   head: ({ params }) => ({
     meta: [
       { title: `${params.key} · Player profile` },
@@ -776,6 +778,8 @@ function ProfilePage() {
             <EloHistoryChart playerKey={playerKey} leagueOnly={leagueOnly} leagueSeason={leagueOnly ? leagueSeason : null} />
 
             <LeagueStarsCard playerKey={playerKey} season={leagueSeason} />
+
+            <ProfileRewardSources playerKey={playerKey} seasons={achSeasons} selectedSeason={achSeasonId} />
 
             {achievements.length > 0 && (
               <section id="achievements" className="mb-8 scroll-mt-24">
