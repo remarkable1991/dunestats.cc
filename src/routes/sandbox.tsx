@@ -15,7 +15,7 @@ import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { leagueSandboxQuery, sandboxSeasonsQuery, type LeagueSandboxDataset } from "@/lib/league-sandbox-data";
 import {
-  defaultSandboxSettings, simulateLeagueSeason,
+  OFFICIAL_START_ELO, defaultSandboxSettings, simulateLeagueSeason,
   type SandboxMode, type SandboxSettings, type SimulatedGame, type SimulatedPlayer,
 } from "@/lib/league-sandbox";
 import { useChampions, isChampion } from "@/lib/champions";
@@ -119,7 +119,7 @@ function SandboxSeason({ season }: { season: number }) {
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-xl">Simulation settings</h2>
-              <p className="mt-1 text-xs text-muted-foreground">{data.games.length} games · {official.rows.length} officially rated players · Starts at 1000 Elo</p>
+              <p className="mt-1 text-xs text-muted-foreground">{data.games.length} games · {official.rows.length} officially rated players · Simulated start: {settings.startElo.toFixed(0)} Elo</p>
             </div>
             <Button variant="outline" size="sm" onClick={() => setSettings(defaultSandboxSettings(settings.mode))}>
               <RotateCcw className="size-4" /> Reset {info.name}
@@ -146,6 +146,9 @@ function SandboxSeason({ season }: { season: number }) {
         </div>
 
         <div className="grid gap-x-8 gap-y-6 p-4 sm:p-5 lg:grid-cols-2">
+          <SettingSlider label="Starting Elo" value={settings.startElo} display={settings.startElo.toFixed(0)} min={0} max={2000} step={50}
+            description="The simulated rating every player has before their first included game. The official replay still starts at 1000 Elo."
+            onChange={(startElo) => setSettings((current) => ({ ...current, startElo }))} />
           <SettingSlider label="K-factor" value={settings.k} display={settings.k.toFixed(0)} min={16} max={64} step={1}
             description="How quickly ratings move. Higher values react more strongly to recent games."
             onChange={(k) => setSettings((current) => ({ ...current, k }))} />
@@ -294,10 +297,26 @@ function RankDifference({ value, isNew }: { value: number; isNew: boolean }) {
   return <span className={`inline-flex items-center text-xs font-semibold ${value > 0 ? "text-teal" : "text-coral"}`}><Icon className="size-3" />{Math.abs(value)}</span>;
 }
 
+function GameRatingLine({ label, beforeElo, afterElo, beforeRank, afterRank }: {
+  label: string; beforeElo: number; afterElo: number; beforeRank: number | null; afterRank: number;
+}) {
+  const movement = beforeRank == null ? null : beforeRank - afterRank;
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+      <span className={`w-14 shrink-0 ${label === "Simulated" ? "text-sand" : "text-muted-foreground"}`}>{label}</span>
+      <span className="font-medium tabular-nums">{beforeRank == null ? "NEW" : `#${beforeRank}`} → #{afterRank}</span>
+      {movement != null && <RankDifference value={movement} isNew={false} />}
+      <span className="ml-auto text-muted-foreground tabular-nums">{beforeElo.toFixed(1)} → {afterElo.toFixed(1)} Elo</span>
+    </div>
+  );
+}
+
 function SandboxMatches({ games }: { games: SimulatedGame[] }) {
   const [visible, setVisible] = useState(20);
+  const titles = usePlayerTitles();
   return (
     <div className="space-y-4">
+      <p className="text-xs text-muted-foreground">Both tracks replay the included games in chronological order. Official ranks and Elo start at {OFFICIAL_START_ELO} and use the recorded official deltas.</p>
       {games.length === 0 ? <Card className="p-8 text-center text-muted-foreground">No simulated games are available.</Card> : games.slice(0, visible).map((game) => (
         <Card key={game.gameId} className="overflow-hidden border-border/60 bg-card/70">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 bg-secondary/20 px-4 py-3">
@@ -313,13 +332,17 @@ function SandboxMatches({ games }: { games: SimulatedGame[] }) {
                 <div key={player.playerKey} className={`p-4 ${index % 2 === 0 ? "md:border-r" : ""} ${index > 1 ? "border-t" : index === 1 ? "border-t md:border-t-0" : ""} border-border/40`}>
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="flex items-center gap-2"><span className="w-6 text-xs text-muted-foreground">#{player.placement}</span><Link to="/players/$key" params={{ key: player.playerKey }} className="truncate font-medium hover:underline">{player.playerName}</Link></div>
+                      <div className="flex items-center gap-2"><span className="w-6 text-xs text-muted-foreground">#{player.placement}</span><Link to="/players/$key" params={{ key: player.playerKey }} className="truncate font-medium hover:underline" style={{ color: colorForKey(titles, player.playerKey) }}>{player.playerName}</Link></div>
                       <p className="ml-8 truncate text-xs text-muted-foreground">{player.leaderName ?? "Unknown leader"} · {player.points} VP</p>
                     </div>
                     <div className="shrink-0 text-right">
                       <div className={`font-display text-lg tabular-nums ${player.simulatedDelta >= 0 ? "text-teal" : "text-coral"}`}>{signed(player.simulatedDelta)}</div>
                       <div className="text-xs text-muted-foreground">Official {signed(player.officialDelta)}</div>
                     </div>
+                  </div>
+                  <div className="ml-8 mt-3 space-y-1.5 rounded-md border border-border/40 bg-background/30 p-2">
+                    <GameRatingLine label="Simulated" beforeElo={player.simulatedBeforeElo} afterElo={player.simulatedAfterElo} beforeRank={player.simulatedBeforeRank} afterRank={player.simulatedAfterRank} />
+                    <GameRatingLine label="Official" beforeElo={player.officialBeforeElo} afterElo={player.officialAfterElo} beforeRank={player.officialBeforeRank} afterRank={player.officialAfterRank} />
                   </div>
                   <div className="ml-8 mt-2 flex items-center justify-between text-xs">
                     <span className="text-muted-foreground">Difference from official</span>

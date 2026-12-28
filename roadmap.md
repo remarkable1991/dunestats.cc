@@ -120,3 +120,8 @@
 - [x] Add read-only source previews to SP/AP ledger totals for the selected period.
 - [x] Show every SP/AP source on player profiles with period controls and clear adjustment labels.
 - [x] Verify 24 source-sum/AP comparisons per period group, 24 focused tests, desktop/phone hover/focus/tap and historical season controls; build OK.
+
+# Sandbox rank changes and starting Elo
+- [x] Show before-and-after rank and Elo for simulated and official recent-match results.
+- [x] Add an adjustable simulated starting Elo while keeping official replay at 1000.
+- [x] Reuse player title colors in recent matches; test calculations and desktop/phone display.

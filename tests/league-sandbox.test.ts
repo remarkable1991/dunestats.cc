@@ -73,6 +73,38 @@ describe("League sandbox formulas", () => {
   });
 });
 
+describe("League sandbox rank and starting-Elo replays", () => {
+  it("uses the configured starting Elo for simulated players but keeps official replays at 1000", () => {
+    const result = simulateLeagueSeason([game()], { ...DEFAULT_SANDBOX_SETTINGS, startElo: 1200 }).games[0];
+    expect(result.results.map((row) => row.simulatedBeforeElo)).toEqual([1200, 1200, 1200, 1200]);
+    expect(result.results[0].simulatedAfterElo).toBe(1200 + result.results[0].simulatedDelta);
+    expect(result.results.every((row) => row.officialBeforeElo === 1000)).toBe(true);
+  });
+
+  it("records before-and-after Elo and ranks for both tracks, including a rank swap", () => {
+    const duel = (id: string, playedAt: string, aDelta: number, bDelta: number, aPlacement: number): SandboxGame => ({
+      gameId: id, matchId: id.toUpperCase(), playedAt, lobbyId: null,
+      results: [
+        { playerKey: "a", playerName: "A", leaderName: null, points: aPlacement === 1 ? 12 : 9, placement: aPlacement, officialDelta: aDelta },
+        { playerKey: "b", playerName: "B", leaderName: null, points: aPlacement === 1 ? 9 : 12, placement: aPlacement === 1 ? 2 : 1, officialDelta: bDelta },
+      ],
+    });
+    const simulated = simulateLeagueSeason([
+      duel("g1", "2026-11-01T12:00:00Z", 10, -10, 1),
+      duel("g2", "2026-11-02T12:00:00Z", -20, 20, 2),
+    ], defaultSandboxSettings("standard"));
+    expect(simulated.games[0].results[0]).toMatchObject({
+      simulatedBeforeElo: 1000, simulatedBeforeRank: null, simulatedAfterRank: 1,
+      officialBeforeElo: 1000, officialAfterElo: 1010, officialBeforeRank: null, officialAfterRank: 1,
+    });
+    expect(simulated.games[1].results[0]).toMatchObject({
+      simulatedBeforeRank: 1, simulatedAfterRank: 2,
+      officialBeforeElo: 1010, officialAfterElo: 990, officialBeforeRank: 1, officialAfterRank: 2,
+    });
+    expect(simulated.games[1].results[1]).toMatchObject({ officialBeforeRank: 2, officialAfterRank: 1 });
+  });
+});
+
 describe("League sandbox result matching", () => {
   it("matches accented display names to their ledger keys and retains official deltas", () => {
     const result = matchSandboxPlayers(

@@ -1,9 +1,11 @@
-export const SANDBOX_START_ELO = 1000;
+export const OFFICIAL_START_ELO = 1000;
+export const SANDBOX_START_ELO = OFFICIAL_START_ELO;
 
 export type SandboxMode = "standard" | "vp" | "winner";
 export type WinnerLossDistribution = "rated" | "equal";
 
 export type SandboxSettings = {
+  startElo: number;
   mode: SandboxMode;
   k: number;
   scale: number;
@@ -14,6 +16,7 @@ export type SandboxSettings = {
 };
 
 export const DEFAULT_SANDBOX_SETTINGS: SandboxSettings = {
+  startElo: SANDBOX_START_ELO,
   mode: "vp",
   k: 32,
   scale: 400,
@@ -57,6 +60,14 @@ export type SimulatedPlayer = {
 
 export type SimulatedGameResult = SandboxGamePlayer & {
   simulatedDelta: number;
+  simulatedBeforeElo: number;
+  simulatedAfterElo: number;
+  simulatedBeforeRank: number | null;
+  simulatedAfterRank: number;
+  officialBeforeElo: number;
+  officialAfterElo: number;
+  officialBeforeRank: number | null;
+  officialAfterRank: number;
 };
 
 export type SimulatedGame = Omit<SandboxGame, "results"> & {
@@ -73,11 +84,11 @@ function expectedScore(a: number, b: number, scale: number) {
 function pairwiseDeltas(players: SandboxGamePlayer[], ratings: ReadonlyMap<string, number>, settings: SandboxSettings) {
   const n = players.length;
   return players.map((a) => {
-    const aElo = ratings.get(a.playerKey) ?? SANDBOX_START_ELO;
+    const aElo = ratings.get(a.playerKey) ?? settings.startElo;
     let sum = 0;
     for (const b of players) {
       if (a.playerKey === b.playerKey) continue;
-      const bElo = ratings.get(b.playerKey) ?? SANDBOX_START_ELO;
+      const bElo = ratings.get(b.playerKey) ?? settings.startElo;
       const expected = expectedScore(aElo, bElo, settings.scale);
       let score: number;
       if (settings.mode === "vp") {
@@ -100,10 +111,10 @@ function pairwiseDeltas(players: SandboxGamePlayer[], ratings: ReadonlyMap<strin
 function winnerTakeAllDeltas(players: SandboxGamePlayer[], ratings: ReadonlyMap<string, number>, settings: SandboxSettings) {
   const n = players.length;
   const expectedShares = players.map((a) => {
-    const aElo = ratings.get(a.playerKey) ?? SANDBOX_START_ELO;
+    const aElo = ratings.get(a.playerKey) ?? settings.startElo;
     const probabilitySum = players.reduce((sum, b) => {
       if (a.playerKey === b.playerKey) return sum;
-      return sum + expectedScore(aElo, ratings.get(b.playerKey) ?? SANDBOX_START_ELO, 400);
+      return sum + expectedScore(aElo, ratings.get(b.playerKey) ?? settings.startElo, 400);
     }, 0);
     return (2 / n) * (probabilitySum / (n - 1));
   });
@@ -146,9 +157,17 @@ export function computeSandboxGameDeltas(players: SandboxGamePlayer[], ratings: 
     : pairwiseDeltas(players, ratings, settings);
 }
 
+type PendingSimulatedGameResult = Omit<SimulatedGameResult, "simulatedAfterRank" | "officialAfterRank">;
+
+function ratingRanks(ratings: ReadonlyMap<string, number>) {
+  const ordered = [...ratings.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return new Map(ordered.map(([playerKey], index) => [playerKey, index + 1]));
+}
+
 /** Replays games by their original play date. It is pure and never reads or writes live ratings. */
 export function simulateLeagueSeason(games: readonly SandboxGame[], settings: SandboxSettings) {
   const ratings = new Map<string, number>();
+  const officialRatings = new Map<string, number>();
   const players = new Map<string, Omit<SimulatedPlayer, "rank">>();
   const chronological = [...games].sort((a, b) =>
     new Date(a.playedAt).getTime() - new Date(b.playedAt).getTime() || a.gameId.localeCompare(b.gameId));
@@ -156,12 +175,14 @@ export function simulateLeagueSeason(games: readonly SandboxGame[], settings: Sa
 
   for (const game of chronological) {
     if (game.results.length < 2) continue;
+    const simulatedBeforeRanks = ratingRanks(ratings);
+    const officialBeforeRanks = ratingRanks(officialRatings);
     const deltas = computeSandboxGameDeltas(game.results, ratings, settings);
     const best = Math.min(...game.results.map((p) => p.placement));
-    const results = game.results.map((player, index) => {
-      const delta = deltas[index];
+    const updates: PendingSimulatedGameResult[] = game.results.map((player, index) => {
+      const delta = deltas[index] ?? 0;
       const previous = players.get(player.playerKey) ?? {
-        playerKey: player.playerKey, elo: SANDBOX_START_ELO, games: 0, wins: 0, top2: 0, gained: 0, lost: 0,
+        playerKey: player.playerKey, elo: settings.startElo, games: 0, wins: 0, top2: 0, gained: 0, lost: 0,
       };
       const next = {
         ...previous,
@@ -172,10 +193,29 @@ export function simulateLeagueSeason(games: readonly SandboxGame[], settings: Sa
         gained: previous.gained + Math.max(0, delta),
         lost: previous.lost + Math.max(0, -delta),
       };
+      const officialBeforeElo = officialRatings.get(player.playerKey) ?? OFFICIAL_START_ELO;
+      const officialAfterElo = officialBeforeElo + player.officialDelta;
       players.set(player.playerKey, next);
       ratings.set(player.playerKey, next.elo);
-      return { ...player, simulatedDelta: delta };
+      officialRatings.set(player.playerKey, officialAfterElo);
+      return {
+        ...player,
+        simulatedDelta: delta,
+        simulatedBeforeElo: previous.elo,
+        simulatedAfterElo: next.elo,
+        simulatedBeforeRank: simulatedBeforeRanks.get(player.playerKey) ?? null,
+        officialBeforeElo,
+        officialAfterElo,
+        officialBeforeRank: officialBeforeRanks.get(player.playerKey) ?? null,
+      };
     });
+    const simulatedAfterRanks = ratingRanks(ratings);
+    const officialAfterRanks = ratingRanks(officialRatings);
+    const results = updates.map((player) => ({
+      ...player,
+      simulatedAfterRank: simulatedAfterRanks.get(player.playerKey)!,
+      officialAfterRank: officialAfterRanks.get(player.playerKey)!,
+    }));
     simulatedGames.push({ ...game, results });
   }
 
