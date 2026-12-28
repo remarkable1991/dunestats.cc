@@ -3,6 +3,7 @@ import {
   DEFAULT_SANDBOX_SETTINGS,
   computeSandboxGameDeltas,
   defaultSandboxSettings,
+  filterSandboxMatches,
   matchSandboxPlayers,
   simulateLeagueSeason,
   type SandboxGame,
@@ -102,6 +103,31 @@ describe("League sandbox rank and starting-Elo replays", () => {
       officialBeforeElo: 1010, officialAfterElo: 990, officialBeforeRank: 1, officialAfterRank: 2,
     });
     expect(simulated.games[1].results[1]).toMatchObject({ officialBeforeRank: 2, officialAfterRank: 1 });
+  });
+});
+
+describe("League sandbox recent match filters", () => {
+  const games = [{ ...game("uuid-one"), matchId: "SANDWORM-LASGUN-6094", lobbyId: 14 }, { ...game("uuid-two"), matchId: "GIEDI-TEST-114", lobbyId: 140, results: [{ ...game().results[0], playerKey: "other" }] }];
+  it("finds exact LFG and match numbers without partial numeric matches", () => {
+    expect(filterSandboxMatches(games, "14", false, []).map((g) => g.gameId)).toEqual(["uuid-one"]);
+    expect(filterSandboxMatches(games, "LFG #14", false, [])).toEqual([games[0]]);
+    expect(filterSandboxMatches(games, "#6094", false, [])).toEqual([games[0]]);
+  });
+  it("finds full IDs, name fragments and internal game IDs case-insensitively", () => {
+    for (const query of ["sandworm-lasgun-6094", " LASGUN ", "uuid-one"]) expect(filterSandboxMatches(games, query, false, [])).toEqual([games[0]]);
+    expect(filterSandboxMatches(games, "missing", false, [])).toEqual([]);
+  });
+  it("uses exact claimed player keys and combines My games with the ID search", () => {
+    expect(filterSandboxMatches(games, "", true, ["p1", "another"])).toEqual([games[0]]);
+    expect(filterSandboxMatches(games, "140", true, ["p1"])).toEqual([]);
+    expect(filterSandboxMatches(games, "", true, ["p"])).toEqual([]);
+    expect(filterSandboxMatches(games, "", true, [])).toEqual([]);
+  });
+  it("only filters completed results and leaves Elo and global ranks unchanged", () => {
+    const replay = simulateLeagueSeason(games, DEFAULT_SANDBOX_SETTINGS);
+    const before = structuredClone(replay);
+    expect(filterSandboxMatches(replay.games, "6094", true, ["p1"])[0]).toBe(replay.games[0]);
+    expect(replay).toEqual(before);
   });
 });
 

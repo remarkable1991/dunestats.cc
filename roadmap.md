@@ -125,3 +125,7 @@
 - [x] Show before-and-after rank and Elo for simulated and official recent-match results.
 - [x] Add an adjustable simulated starting Elo while keeping official replay at 1000.
 - [x] Reuse player title colors in recent matches; test calculations and desktop/phone display.
+
+# Sandbox recent-match filters
+- [x] Add shareable LFG/match ID search and signed-in My games filtering without changing replay ranks.
+- [x] Verify exact claimed-key filtering and combined searches in 17 tests; ID search, reload, empty states and desktop/phone interactions checked. Live signed-in checks unavailable for the user-managed Supabase connection.

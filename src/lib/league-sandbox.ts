@@ -74,6 +74,20 @@ export type SimulatedGame = Omit<SandboxGame, "results"> & {
   results: SimulatedGameResult[];
 };
 
+/** Filters the completed replay, so hidden matches still contribute to Elo and global ranks. */
+export function filterSandboxMatches<T extends SandboxGame>(games: readonly T[], query: string, myGames: boolean, playerKeys: readonly string[]): T[] {
+  const needle = query.trim().toLowerCase().replace(/^(?:lfg\s*#?\s*|#)/, "");
+  const keys = new Set(playerKeys);
+  return games.filter((game) => {
+    if (myGames && !game.results.some((player) => keys.has(player.playerKey))) return false;
+    if (!needle) return true;
+    if (/^\d+$/.test(needle)) {
+      return String(game.lobbyId) === needle || (game.matchId ?? "").split("-").at(-1) === needle;
+    }
+    return (game.matchId ?? "").toLowerCase().includes(needle) || game.gameId.toLowerCase() === needle;
+  });
+}
+
 const round = (value: number) => Math.round(value * 100) / 100;
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 

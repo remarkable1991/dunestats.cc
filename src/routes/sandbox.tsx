@@ -1,6 +1,6 @@
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useSuspenseQuery } from "@tanstack/react-query";
+import { useQuery, useSuspenseQuery } from "@tanstack/react-query";
 import {
   ArrowDown, ArrowUp, Beaker, CalendarDays, ChevronRight,
   Crown, FlaskConical, RotateCcw, Search, ShieldCheck, Trophy,
@@ -15,16 +15,20 @@ import { Slider } from "@/components/ui/slider";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { leagueSandboxQuery, sandboxSeasonsQuery, type LeagueSandboxDataset } from "@/lib/league-sandbox-data";
 import {
-  OFFICIAL_START_ELO, defaultSandboxSettings, simulateLeagueSeason,
+  OFFICIAL_START_ELO, defaultSandboxSettings, filterSandboxMatches, simulateLeagueSeason,
   type SandboxMode, type SandboxSettings, type SimulatedGame, type SimulatedPlayer,
 } from "@/lib/league-sandbox";
 import { useChampions, isChampion } from "@/lib/champions";
 import { usePlayerTitles, colorForKey } from "@/lib/player-title";
+import { supabase } from "@/integrations/supabase/client";
 
 export const Route = createFileRoute("/sandbox")({
   ssr: false,
-  validateSearch: (search: Record<string, unknown>): { season?: number } => ({
-    season: typeof search.season === "number" && Number.isInteger(search.season) ? search.season : undefined,
+  validateSearch: (search: Record<string, unknown>): { season?: number; tab?: string; match?: string; mine?: boolean } => ({
+    season: typeof search["season"] === "number" && Number.isInteger(search["season"]) ? search["season"] : undefined,
+    tab: typeof search["tab"] === "string" ? search["tab"] : undefined,
+    match: typeof search["match"] === "string" ? search["match"] : undefined,
+    mine: search["mine"] === true ? true : undefined,
   }),
   loader: ({ context }) => context.queryClient.ensureQueryData(sandboxSeasonsQuery),
   head: () => ({ meta: [
@@ -106,7 +110,9 @@ function SandboxPage() {
 function SandboxSeason({ season }: { season: number }) {
   const { data } = useSuspenseQuery(leagueSandboxQuery(season));
   const [settings, setSettings] = useState<SandboxSettings>(() => defaultSandboxSettings("vp"));
-  const [tab, setTab] = useState("leaderboard");
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const tab = search.tab === "matches" || search.match || search.mine ? "matches" : "leaderboard";
   const simulation = useMemo(() => simulateLeagueSeason(data.games, settings), [data.games, settings]);
   const official = useMemo(() => buildOfficialComparison(data), [data]);
   const info = MODE_INFO[settings.mode];
@@ -183,7 +189,7 @@ function SandboxSeason({ season }: { season: number }) {
 
       {data.skippedGames > 0 && <p className="mt-3 text-xs text-muted-foreground">{data.skippedGames} game{data.skippedGames === 1 ? " was" : "s were"} left out because its result names could not be matched safely to its League rating rows.</p>}
 
-      <Tabs value={tab} onValueChange={setTab} className="mt-6">
+      <Tabs value={tab} onValueChange={(next) => void navigate({ search: (prev) => ({ ...prev, tab: next, match: next === "matches" ? prev.match : undefined, mine: next === "matches" ? prev.mine : undefined }), replace: true })} className="mt-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <TabsList className="h-auto border border-border/60 bg-card/60">
             <TabsTrigger value="leaderboard" className="data-[state=active]:bg-sand data-[state=active]:text-sand-foreground"><Trophy className="size-4" /> Leaderboard</TabsTrigger>
@@ -314,10 +320,47 @@ function GameRatingLine({ label, beforeElo, afterElo, beforeRank, afterRank }: {
 function SandboxMatches({ games }: { games: SimulatedGame[] }) {
   const [visible, setVisible] = useState(20);
   const titles = usePlayerTitles();
+  const search = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const query = search.match ?? "";
+  const [userId, setUserId] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    void supabase.auth.getSession().then(({ data }) => { if (active) setUserId(data.session?.user.id ?? null); });
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => setUserId(session?.user.id ?? null));
+    return () => { active = false; data.subscription.unsubscribe(); };
+  }, []);
+  const claims = useQuery({
+    queryKey: ["sandbox-claimed-player-keys", userId],
+    enabled: !!userId,
+    staleTime: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("player_ratings").select("player_key").eq("claimed_by", userId!);
+      if (error) throw error;
+      return (data ?? []).map((row) => row.player_key);
+    },
+  });
+  const mine = !!search.mine && !!userId;
+  const filtered = filterSandboxMatches(games, query, mine, claims.data ?? []);
+  useEffect(() => { setVisible(20); }, [query, mine]);
   return (
     <div className="space-y-4">
+      <Card className="space-y-3 border-border/60 bg-card/70 p-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Input aria-label="Find LFG or match ID" value={query} onChange={(event) => void navigate({ search: (prev) => ({ ...prev, tab: "matches", match: event.target.value || undefined }), replace: true })} placeholder="LFG number or match ID…" className="pl-8" />
+          </div>
+          {userId && <Button variant={mine ? "default" : "outline"} aria-pressed={mine} disabled={claims.isPending || claims.isError} onClick={() => void navigate({ search: (prev) => ({ ...prev, tab: "matches", mine: !mine || undefined }), replace: true })}>My games</Button>}
+          {(query || mine) && <Button variant="ghost" onClick={() => void navigate({ search: (prev) => ({ ...prev, match: undefined, mine: undefined }), replace: true })}>Clear filters</Button>}
+        </div>
+        <p className="text-xs text-muted-foreground">{filtered.length} of {games.length} matches · Search a full match ID, part of its name, or an exact LFG/match number. Filters never change the replay or ranks.</p>
+        {userId && claims.isError && <p className="text-xs text-coral">Your claimed player names could not be loaded. <button type="button" className="underline" onClick={() => void claims.refetch()}>Retry</button></p>}
+        {mine && claims.isPending && <p className="text-xs text-muted-foreground">Loading your claimed player names…</p>}
+        {mine && claims.data?.length === 0 && <p className="text-xs text-muted-foreground">Claim your in-game name on your <Link to="/profile" className="underline">profile</Link> to find your games.</p>}
+      </Card>
       <p className="text-xs text-muted-foreground">Both tracks replay the included games in chronological order. Official ranks and Elo start at {OFFICIAL_START_ELO} and use the recorded official deltas.</p>
-      {games.length === 0 ? <Card className="p-8 text-center text-muted-foreground">No simulated games are available.</Card> : games.slice(0, visible).map((game) => (
+      {filtered.length === 0 && !(mine && (claims.isPending || claims.isError)) ? <Card className="p-8 text-center text-muted-foreground">{games.length === 0 ? "No simulated games are available." : "No matches found for these filters."}</Card> : filtered.slice(0, visible).map((game) => (
         <Card key={game.gameId} className="overflow-hidden border-border/60 bg-card/70">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 bg-secondary/20 px-4 py-3">
             <Beaker className="size-4 text-teal" />
@@ -354,7 +397,7 @@ function SandboxMatches({ games }: { games: SimulatedGame[] }) {
           </div>
         </Card>
       ))}
-      {visible < games.length && <div className="text-center"><Button variant="outline" onClick={() => setVisible((value) => value + 20)}>Show 20 more <ChevronRight className="size-4" /></Button></div>}
+      {visible < filtered.length && <div className="text-center"><Button variant="outline" onClick={() => setVisible((value) => value + 20)}>Show 20 more <ChevronRight className="size-4" /></Button></div>}
     </div>
   );
 }
