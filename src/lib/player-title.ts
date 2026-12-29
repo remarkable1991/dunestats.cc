@@ -1,6 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { fetchAllPages } from "./paged-fetch";
+import { titleKeys } from "./lfg-lobby-load";
 
 export const TITLE_TIERS: { name: string; min: number; color: string }[] = [
   { name: "Spiceworker", min: 0, color: "#a37a5c" },
@@ -33,7 +35,7 @@ function loadTitles(): Promise<Map<string, number>> {
     const map = new Map<string, number>();
     const rows = await fetchAllPages((from, to, withCount) =>
       supabase.from("player_sp").select("player_key, lifetime_sp", withCount ? { count: "exact" } : {})
-        .order("player_key", { ascending: true }).range(from, to)).catch(() => []);
+        .order("player_key", { ascending: true }).range(from, to)).catch(() => { cache = null; return []; });
     for (const r of rows) {
       const prev = map.get(r.player_key) ?? 0;
       if (r.lifetime_sp > prev) map.set(r.player_key, r.lifetime_sp);
@@ -55,6 +57,28 @@ export function usePlayerTitles(): Map<string, number> {
     };
   }, []);
   return map;
+}
+
+/** Lifetime SP for just the listed players: one small request instead of the whole table. */
+export function usePlayerTitlesFor(keys: (string | null | undefined)[]): Map<string, number> {
+  const signature = titleKeys(keys).join("\n");
+  const wanted = useMemo(() => (signature ? signature.split("\n") : []), [signature]);
+  const { data } = useQuery({
+    queryKey: ["player-titles", wanted],
+    enabled: wanted.length > 0,
+    staleTime: 5 * 60_000,
+    placeholderData: keepPreviousData,
+    queryFn: async () => {
+      const { data: rows, error } = await supabase.from("player_sp").select("player_key, lifetime_sp").in("player_key", wanted);
+      if (error) throw error;
+      return rows ?? [];
+    },
+  });
+  return useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of data ?? []) if (r.lifetime_sp > (map.get(r.player_key) ?? 0) || !map.has(r.player_key)) map.set(r.player_key, r.lifetime_sp);
+    return map;
+  }, [data]);
 }
 
 export function colorForKey(map: Map<string, number>, key: string | null | undefined): string | undefined {

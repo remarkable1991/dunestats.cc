@@ -1,6 +1,7 @@
-import { useEffect, useState } from "react";
+import { useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { supabase } from "@/integrations/supabase/client";
+import { lobbyLeagueDeltasOptions, lobbyResultOptions } from "@/lib/lfg-lobby-data";
 import { Checkbox } from "@/components/ui/checkbox";
 import { colorForKey } from "@/lib/player-title";
 import { useShowAllRatingTracks } from "@/hooks/use-rating-tracks";
@@ -10,35 +11,21 @@ import { useLeaderPortraits } from "@/lib/leader-portraits";
 import { LeagueRankMovement } from "@/components/LeagueRankMovement";
 import type { LeagueRankSnapshot } from "@/lib/league-rank-history";
 
-type R = { placement: number; player_name: string; leader_name: string | null; points: number; elo_delta: number | null; elo_delta_overall: number | null };
 const loose = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const fmt = (n: number | null | undefined) => (n == null ? "—" : `${n > 0 ? "+" : ""}${Number(n).toFixed(1)}`);
 const tone = (n: number | null | undefined) => (n == null ? "text-muted-foreground" : n > 0 ? "text-teal" : n < 0 ? "text-destructive" : "text-muted-foreground");
 
 /** Standings + Elo changes for a lobby's linked match, with IGN / Discord identity per seat. */
 export function LobbyLinkedResult({ gameId, code, isLeague, seats, titles }: { gameId: string; code: string; isLeague: boolean; seats: Seat[]; titles: Map<string, number> }) {
-  const [rows, setRows] = useState<R[]>([]);
-  const [league, setLeague] = useState<Record<string, LeagueRankSnapshot & { elo_delta: number }>>({});
+  const { data: rows = [] } = useQuery(lobbyResultOptions(gameId));
+  const { data: deltas } = useQuery(lobbyLeagueDeltasOptions(gameId, isLeague));
+  const league = useMemo(() => {
+    const m: Record<string, LeagueRankSnapshot & { elo_delta: number }> = {};
+    for (const d of deltas ?? []) m[loose(d.player_key)] = { elo_delta: Number(d.elo_delta), rank_before: d.rank_before, rank_after: d.rank_after };
+    return m;
+  }, [deltas]);
   const { showAll, setShowAll, signedIn } = useShowAllRatingTracks();
   const portraits = useLeaderPortraits(Array.from(new Set(rows.map((r) => (r.leader_name ? leaderRouteFor(r.leader_name)?.slug : null)).filter((v): v is string => !!v))));
-
-  useEffect(() => {
-    let off = false;
-    void (async () => {
-      const { data } = await supabase.from("game_results").select("placement,player_name,leader_name,points,elo_delta,elo_delta_overall").eq("game_id", gameId).order("placement");
-      if (off) return;
-      setRows((data as R[]) ?? []);
-      if (isLeague) {
-        const { data: ds } = await supabase.from("league_match_rating_deltas" as never).select("player_key,elo_delta,rank_before,rank_after").eq("game_id", gameId);
-        const m: Record<string, LeagueRankSnapshot & { elo_delta: number }> = {};
-        for (const d of (ds as unknown as { player_key: string; elo_delta: number; rank_before: number | null; rank_after: number | null }[]) ?? []) {
-          m[loose(d.player_key)] = { elo_delta: Number(d.elo_delta), rank_before: d.rank_before, rank_after: d.rank_after };
-        }
-        if (!off) setLeague(m);
-      }
-    })();
-    return () => { off = true; };
-  }, [gameId, isLeague]);
 
   const seatFor = (name: string) => seats.find((s) => (s.playerKey && loose(s.playerKey) === loose(name)) || loose(s.name) === loose(name) || (s.discordHandle && loose(s.discordHandle) === loose(name)));
   const showGeneral = !isLeague || showAll;

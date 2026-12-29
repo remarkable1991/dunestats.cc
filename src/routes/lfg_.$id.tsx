@@ -6,17 +6,19 @@ import { LobbyResultUpload } from "@/components/LobbyResultUpload";
 import { unlinkLobbyResult, promoteLobbyToLeague, substituteLobbyPlayer } from "@/lib/lfg-history.functions";
 import { useServerFn } from "@tanstack/react-start";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { lobbyChatsOptions, lobbyEventsOptions, lobbyIdentitiesOptions, lobbyKey, lobbyMatchCodeOptions, lobbyRatingsOptions, lobbyResultOptions, lobbyRowOptions, lobbyUuidNamesOptions } from "@/lib/lfg-lobby-data";
+import { resolveEventText, seatedUuidNames, unresolvedEventUuids } from "@/lib/lfg-lobby-load";
 import { Navbar } from "@/components/Navbar";
-import { loadLobbyIdentities } from "@/lib/lfg-identity-loader";
 import { LobbyLinkedResult } from "@/components/LobbyLinkedResult";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { toast } from "sonner";
-import { ArrowLeft, Globe, UserMinus, Link2, Loader2, Upload, Users, Trophy, Clock } from "lucide-react";
+import { ArrowLeft, Globe, UserMinus, Link2, Loader2, RefreshCw, Upload, Users, Trophy, Clock } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { usePlayerTitles, colorForKey } from "@/lib/player-title";
+import { usePlayerTitlesFor, colorForKey } from "@/lib/player-title";
 import { type LfgRow, SELECT_COLS, UNKNOWN_NAME, leagueKey, seatsOf, isMember, isHost, type Seat } from "@/lib/lfg-seats";
 import { LobbyPasswordRow } from "@/components/LobbyPasswordRow";
 import { LobbyFormatIcons } from "@/components/LobbyFormatIcons";
@@ -49,114 +51,65 @@ export const Route = createFileRoute("/lfg_/$id")({
   component: LobbyPage,
 });
 
-type Chat = { id: string; sender_name: string; message_code: string; created_at: string | null };
-const UUID_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
-/** Replace raw web user UUIDs in event text with the player's name when we can resolve it. */
-function resolveEventText(text: string, names: Record<string, string>) {
-  return text.replace(UUID_RE, (id) => names[id.toLowerCase()] ?? id);
-}
-type LobbyEvent = { id: string; actor_name: string | null; kind: string; detail: string; created_at: string };
-
 function fmt(ts: string | null | undefined) {
   return ts ? new Date(ts).toLocaleString() : "—";
 }
 
 function LobbyPage() {
   const { id } = Route.useParams();
-  const titles = usePlayerTitles();
-  const [row, setRow] = useState<LfgRow | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [chats, setChats] = useState<Chat[]>([]);
-  const [discordNames, setDiscordNames] = useState<Record<string, string>>({});
-  const [discordKeys, setDiscordKeys] = useState<Record<string, string>>({});
-  const [discordHandles, setDiscordHandles] = useState<Record<string, string>>({});
-  const [discordVerified, setDiscordVerified] = useState<Record<string, boolean>>({});
+  const queryClient = useQueryClient();
+  const rowQuery = useQuery(lobbyRowOptions(id));
+  const chatsQuery = useQuery(lobbyChatsOptions(id));
+  const eventsQuery = useQuery(lobbyEventsOptions(id));
+  const row = rowQuery.data ?? null;
+  const chats = chatsQuery.data ?? [];
+  const events = eventsQuery.data ?? [];
   const [userId, setUserId] = useState<string | null>(null);
   const [myIgn, setMyIgn] = useState<string | null>(null);
   const [myDiscordId, setMyDiscordId] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [ratings, setRatings] = useState<Record<string, number>>({});
   const [linkCode, setLinkCode] = useState("");
   const [linkBusy, setLinkBusy] = useState(false);
-  const [linkedCode, setLinkedCode] = useState<string | null>(null);
-  const [gamePlayers, setGamePlayers] = useState<string[]>([]);
   const [addName, setAddName] = useState("");
   const [addBusy, setAddBusy] = useState(false);
-  const [events, setEvents] = useState<LobbyEvent[]>([]);
-  const [uuidNames, setUuidNames] = useState<Record<string, string>>({});
   const navigate = useNavigate();
   const [doneInfo, setDoneInfo] = useState<{ matchId: string | null; already: boolean } | null>(null);
 
-  const load = useCallback(async () => {
-    const lobbyId = Number(id);
-    const [{ data }, { data: chatRows }, { data: eventRows }] = await Promise.all([
-      supabase.from("active_async_matches").select(SELECT_COLS).eq("id", lobbyId).maybeSingle(),
-      supabase.from("lobby_quick_chats").select("id,sender_name,message_code,created_at").eq("lobby_id", lobbyId).order("created_at", { ascending: true }),
-      supabase.from("lfg_lobby_events" as never).select("id,actor_name,kind,detail,created_at").eq("lobby_id", lobbyId).order("created_at", { ascending: true }),
-    ]);
-    const r = (data as unknown as LfgRow) ?? null;
-    setRow(r);
-    setChats((chatRows as Chat[]) ?? []);
-    const eventList = (eventRows as unknown as LobbyEvent[]) ?? [];
-    setEvents(eventList);
-    setLoading(false);
-    // Resolve raw web user UUIDs in event text to names: seated players first, profiles as fallback.
-    const names: Record<string, string> = {};
-    (r?.web_player_ids ?? []).forEach((uid, i) => {
-      const n = r?.web_player_names?.[i]?.trim();
-      if (uid && n) names[uid.toLowerCase()] = n;
-    });
-    const unresolved = [
-      ...new Set(
-        eventList.flatMap((e) => `${e.actor_name ?? ""} ${e.detail ?? ""}`.match(UUID_RE) ?? []),
-      ),
-    ].filter((u) => !names[u.toLowerCase()]);
-    if (unresolved.length) {
-      const { data: claims } = await supabase
-        .from("player_discord_map")
-        .select("claimed_by,display_name,player_key")
-        .in("claimed_by", unresolved);
-      for (const c of claims ?? []) {
-        const label = c.display_name?.trim() || c.player_key?.trim();
-        if (c.claimed_by && label) names[c.claimed_by.toLowerCase()] = label;
-      }
-      const stillMissing = unresolved.filter((u) => !names[u.toLowerCase()]);
-      if (stillMissing.length) {
-        const { data: profs } = await supabase.from("profiles").select("id,username").in("id", stillMissing);
-        for (const p of profs ?? []) if (p.username) names[p.id.toLowerCase()] = p.username;
-      }
-    }
-    setUuidNames(names);
-    if (r) {
-      const ids = [...new Set([...(r.player_ids ?? []), r.host_id].filter(Boolean))];
-      if (ids.length) {
-        const identities = await loadLobbyIdentities(ids);
-        setDiscordNames(identities.names);
-        setDiscordKeys(identities.keys);
-        setDiscordHandles(identities.handles);
-        setDiscordVerified(identities.verified);
-      }
-      if (r.linked_game_id) {
-        const { data: g } = await supabase.from("games").select("public_match_id").eq("id", r.linked_game_id).maybeSingle();
-        setLinkedCode(g?.public_match_id ?? r.linked_game_id);
-        const { data: gr } = await supabase.from("game_results").select("player_name").eq("game_id", r.linked_game_id).order("placement");
-        setGamePlayers((gr ?? []).map((x) => x.player_name));
-      } else setLinkedCode(null);
-    }
-  }, [id]);
+  // Follow-up lookups start together as soon as the lobby arrives, and none of them blocks the page.
+  const seatedNames = useMemo(() => seatedUuidNames(row), [row]);
+  const unknownUuids = useMemo(() => unresolvedEventUuids(events, seatedNames), [events, seatedNames]);
+  const uuidQuery = useQuery(lobbyUuidNamesOptions(id, unknownUuids));
+  const uuidNames = useMemo(() => ({ ...(uuidQuery.data ?? {}), ...seatedNames }), [uuidQuery.data, seatedNames]);
+  const discordIds = useMemo(() => (row ? [...new Set([...(row.player_ids ?? []), row.host_id].filter((v): v is string => !!v))].sort() : []), [row]);
+  const identitiesQuery = useQuery(lobbyIdentitiesOptions(id, discordIds));
+  const identities = discordIds.length ? identitiesQuery.data : undefined;
+  const linkedGameId = row?.linked_game_id ?? null;
+  const codeQuery = useQuery(lobbyMatchCodeOptions(id, linkedGameId));
+  const linkedCode = !linkedGameId ? null : codeQuery.isSuccess ? codeQuery.data ?? linkedGameId : codeQuery.isError ? linkedGameId : null;
+  const resultQuery = useQuery(lobbyResultOptions(linkedGameId));
+  const gamePlayers = useMemo(() => (linkedGameId ? (resultQuery.data ?? []).map((x) => x.player_name) : []), [linkedGameId, resultQuery.data]);
 
+  /** Refresh everything on this page after an action changed the lobby. */
+  const load = useCallback(async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: lobbyKey(id) }),
+      queryClient.invalidateQueries({ queryKey: ["lfg-lobby-result"] }),
+    ]);
+  }, [id, queryClient]);
+  const reloadRow = useCallback(() => { void queryClient.invalidateQueries({ queryKey: lobbyRowOptions(id).queryKey }); }, [id, queryClient]);
+
+  // Live updates refresh only the part that changed.
   useEffect(() => {
-    void load();
     const ch = supabase
       .channel(`lfg-lobby-${id}`)
-      .on("postgres_changes", { event: "*", schema: "public", table: "active_async_matches", filter: `id=eq.${id}` }, () => void load())
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "lobby_quick_chats", filter: `lobby_id=eq.${id}` }, () => void load())
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "lfg_lobby_events", filter: `lobby_id=eq.${id}` }, () => void load())
+      .on("postgres_changes", { event: "*", schema: "public", table: "active_async_matches", filter: `id=eq.${id}` }, () => void queryClient.invalidateQueries({ queryKey: lobbyRowOptions(id).queryKey }))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "lobby_quick_chats", filter: `lobby_id=eq.${id}` }, () => void queryClient.invalidateQueries({ queryKey: lobbyChatsOptions(id).queryKey }))
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "lfg_lobby_events", filter: `lobby_id=eq.${id}` }, () => void queryClient.invalidateQueries({ queryKey: lobbyEventsOptions(id).queryKey }))
       .subscribe();
     return () => {
       supabase.removeChannel(ch);
     };
-  }, [id, load]);
+  }, [id, queryClient]);
 
   useEffect(() => {
     let active = true;
@@ -186,14 +139,19 @@ function LobbyPage() {
     };
   }, []);
 
-  const seats = useMemo(() => (row ? seatsOf(row, discordNames, discordKeys, discordHandles, discordVerified) : []), [row, discordNames, discordKeys, discordHandles, discordVerified]);
+  const seats = useMemo(() => (row ? seatsOf(row, identities?.names ?? {}, identities?.keys ?? {}, identities?.handles ?? {}, identities?.verified ?? {}) : []), [row, identities]);
+  const titles = usePlayerTitlesFor([...seats.map((s) => s.playerKey), ...gamePlayers]);
+  const season = row?.is_league ? row.season_num ?? row.season_id ?? null : null;
+  const ratingKeys = useMemo(() => [...new Set(seats.flatMap((s) => (s.playerKey ? [s.playerKey] : [])))].sort(), [seats]);
+  const ratings = useQuery(lobbyRatingsOptions(id, season, ratingKeys)).data ?? {};
+  const detailsFailed = chatsQuery.isError || eventsQuery.isError || identitiesQuery.isError || uuidQuery.isError || resultQuery.isError;
   const me = { userId, discordId: myDiscordId, ign: myIgn };
   const member = row ? isMember(row, seats, me) : false;
   const isCasual = row?.league_status === "casual";
   const closed = row?.status === "cancelled" || row?.status === "expired";
   const canReport = isAdmin || (!isCasual && !closed);
   const canManage = row ? isHost(row, seats, me) || isAdmin : false;
-  const canUpload = !!row && !!row.is_league && canReport && !linkedCode && (seats.length >= 4 || row.status === "started");
+  const canUpload = !!row && !!row.is_league && canReport && !linkedGameId && (seats.length >= 4 || row.status === "started");
   const [unlinkBusy, setUnlinkBusy] = useState(false);
   const unlink = async (mode: "delete" | "league_pending" | "casual") => {
     if (!row) return;
@@ -238,23 +196,6 @@ function LobbyPage() {
     void load();
   };
 
-  useEffect(() => {
-    if (!row?.is_league) return;
-    const season = row.season_num ?? row.season_id;
-    const keys = seats.flatMap((s) => (s.playerKey ? [s.playerKey] : []));
-    if (!season || !keys.length) return;
-    supabase
-      .from("player_league_ratings")
-      .select("player_key,elo")
-      .eq("season", season)
-      .in("player_key", keys)
-      .then(({ data }) => {
-        const next: Record<string, number> = {};
-        for (const r of data ?? []) next[leagueKey(r.player_key)] = Number(r.elo);
-        setRatings(next);
-      });
-  }, [row, seats, isAdmin]);
-
   const addPlayer = async () => {
     if (!row || !addName.trim()) return;
     setAddBusy(true);
@@ -280,10 +221,22 @@ function LobbyPage() {
     void load();
   };
 
-  if (loading) {
+  if (!row && rowQuery.isPending) {
     return (
       <Shell>
-        <div className="flex justify-center py-20"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
+        <div className="flex justify-center py-20" role="status" aria-label="Loading lobby"><Loader2 className="size-6 animate-spin text-muted-foreground" /></div>
+      </Shell>
+    );
+  }
+  if (!row && rowQuery.isError) {
+    return (
+      <Shell>
+        <Card className="p-10 text-center space-y-4">
+          <p className="text-muted-foreground">This lobby couldn't be loaded. Check your connection and try again.</p>
+          <Button onClick={() => void rowQuery.refetch()} disabled={rowQuery.isFetching}>
+            {rowQuery.isFetching ? <Loader2 className="size-4 animate-spin" /> : <RefreshCw className="size-4" />} Try again
+          </Button>
+        </Card>
       </Shell>
     );
   }
@@ -312,6 +265,12 @@ function LobbyPage() {
 
   return (
     <Shell>
+      {(detailsFailed || rowQuery.isError) && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sm">
+          <span className="min-w-0 flex-1">{rowQuery.isError ? "Couldn't refresh this lobby, so it may be out of date." : "Some details on this page couldn't be loaded."}</span>
+          <Button size="sm" variant="outline" className="shrink-0" onClick={() => void load()}><RefreshCw className="size-3.5" /> Try again</Button>
+        </div>
+      )}
       <RemovedNotice lobbyId={row.id} displayId={row.match_id ?? String(row.id)} seated={member} status={row.status} who={userId} />
       {row.is_league && (
         <div className="mb-4 space-y-3">
@@ -355,7 +314,7 @@ function LobbyPage() {
           {canManage && <CancelLobbyButton id={row.id} status={row.status} linked={!!row.linked_game_id} onCancelled={() => void load()} />}
           {isAdmin && closed && <ReopenLobbyButton id={row.id} onReopened={() => void load()} />}
           {canLeaveLobby(row, userId, myDiscordId) && <LeaveLobbyButton id={row.id} onLeft={() => void load()} />}
-          <LobbyStartControls row={row} count={seats.length} member={member} onChanged={load} />
+          <LobbyStartControls row={row} count={seats.length} member={member} onChanged={reloadRow} />
           {discordUrl && (
             <Button asChild size="sm" variant="outline"><a href={discordUrl} target="_blank" rel="noreferrer">Open in Discord</a></Button>
           )}
@@ -444,6 +403,8 @@ function LobbyPage() {
           ) : (
             <p className="text-sm">Linked result: <Link to="/match/$matchId" params={{ matchId: linkedCode }} className="text-primary underline underline-offset-2">{linkedCode}</Link></p>
           )
+        ) : linkedGameId ? (
+          <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status"><Loader2 className="size-4 animate-spin" /> Loading the linked result…</div>
         ) : !row.is_league ? (
           <p className="text-sm text-muted-foreground">Casual lobbies don't take result uploads here. Upload the game on the upload page.</p>
         ) : !(full || started) ? (
