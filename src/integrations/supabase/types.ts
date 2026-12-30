@@ -2649,6 +2649,10 @@ export type Database = {
         Args: { p_notification_type: string; p_reference_id?: string }
         Returns: undefined
       }
+      get_achievement_detail: {
+        Args: { p_id: string; p_season_id?: number }
+        Returns: Json
+      }
       get_achievement_points_ledger: {
         Args: { p_season_id?: number }
         Returns: {
