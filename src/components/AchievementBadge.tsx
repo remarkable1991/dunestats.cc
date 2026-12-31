@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { Lock } from "lucide-react";
 import { RankEmblem } from "@/components/RankEmblem";
 
@@ -72,7 +73,7 @@ function defaultTierIndex(tiers: AchievementTier[]) {
   return tiers.length - 1;
 }
 
-export function AchievementBadge({ a, featured = false }: { a: Achievement; featured?: boolean }) {
+export function AchievementBadge({ a, featured = false, seasonId = null }: { a: Achievement; featured?: boolean; seasonId?: number | null }) {
   const tiers = useMemo(() => sortTiers(a.tiers ?? []), [a.tiers]);
   const [active, setActive] = useState(() => (tiers.length ? defaultTierIndex(tiers) : 0));
   useEffect(() => {
@@ -109,7 +110,7 @@ export function AchievementBadge({ a, featured = false }: { a: Achievement; feat
           <RankEmblem tier={tierName} size={34} muted={!unlocked} />
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
-              <h3 className="font-display text-sm truncate">{a.title}</h3>
+              <h3 className="font-display text-sm truncate"><Link to="/achievements/$id" params={{ id: a.id }} search={a.is_seasonal && seasonId !== null ? { season: seasonId } : {}} className="hover:text-sand hover:underline">{a.title}</Link></h3>
               {!unlocked && <Lock className="size-3.5 text-muted-foreground shrink-0" />}
             </div>
             <div className="text-[11px] uppercase tracking-wider flex items-center gap-2">

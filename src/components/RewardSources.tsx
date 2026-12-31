@@ -8,10 +8,11 @@ import { rewardSourcesOptions } from "@/lib/reward-sources-query";
 import type { RewardSource } from "@/lib/reward-sources";
 import { useSearchState } from "@/lib/url-state";
 
-function SourceRows({ sources, kind, full = false }: { sources: RewardSource[]; kind: "sp" | "ap"; full?: boolean }) {
+function SourceRows({ sources, kind, full = false, seasonId = null }: { sources: RewardSource[]; kind: "sp" | "ap"; full?: boolean; seasonId?: number | null }) {
   return <dl className="space-y-3">{sources.map((s) => <div key={s.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1">
-    <dt className="min-w-0 text-sm">{s.label}{full && <span className="mt-0.5 block text-xs text-muted-foreground">
+    <dt className="min-w-0 text-sm">{kind === "ap" && full ? <Link to="/achievements/$id" params={{ id: s.id }} search={seasonId === null ? {} : { season: seasonId }} className="text-sand hover:underline underline-offset-2">{s.label} ↗</Link> : s.label}{full && <span className="mt-0.5 block text-xs text-muted-foreground">
       {s.count > 0 ? `${s.count.toLocaleString()} ${kind === "ap" ? "unlocked tiers" : "awards"}` : "Balance adjustment"}
+      {s.requirement && <span className="block text-foreground/80">{s.requirement}</span>}
       {s.detail && <span className="block">{s.detail}</span>}
     </span>}</dt>
     <dd className={`text-sm font-medium tabular-nums ${s.amount < 0 ? "text-coral" : "text-sand"}`}>{s.amount.toLocaleString()} {kind.toUpperCase()}</dd>
@@ -44,7 +45,7 @@ function ProfileSources({ playerKey, kind, seasonId }: { playerKey: string; kind
       {query.data && <span className="font-display text-lg text-sand tabular-nums">{query.data.total.toLocaleString()} {kind.toUpperCase()}</span>}</div>
     <p className="mb-4 text-xs text-muted-foreground">{kind === "sp" ? "Recorded awards and adjustments. Legacy values are already weighted; reversals reduce the total." : "Hypothetical rewards from unlocked achievement tiers. AP never pays out or changes SP."}</p>
     {query.isPending ? <p className="text-sm text-muted-foreground">Loading sources…</p> : query.isError ? <div><p className="text-sm text-muted-foreground">Sources could not be loaded.</p><Button variant="outline" size="sm" className="mt-2" onClick={() => void query.refetch()}>Retry sources</Button></div>
-      : query.data.sources.length ? <SourceRows sources={query.data.sources} kind={kind} full /> : <p className="text-sm text-muted-foreground">No {kind.toUpperCase()} sources for this period.</p>}
+      : query.data.sources.length ? <SourceRows sources={query.data.sources} kind={kind} full seasonId={seasonId} /> : <p className="text-sm text-muted-foreground">No {kind.toUpperCase()} sources for this period.</p>}
     <Link to="/rewards/$" params={{ _splat: kind === "ap" ? `ap${seasonId === null ? "" : `/${seasonId}`}` : seasonId === null ? "lifetime" : `seasonal/${seasonId}` }}
       search={{ scope: seasonId === null ? "lifetime" : "seasonal", q: playerKey }} className="mt-4 inline-block text-xs text-sand hover:underline">View in Rewards ledger</Link>
   </Card>;

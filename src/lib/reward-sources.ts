@@ -1,7 +1,7 @@
-export type RewardSource = { id: string; label: string; count: number; amount: number; detail?: string };
+export type RewardSource = { id: string; label: string; count: number; amount: number; detail?: string; requirement?: string };
 export type RewardBreakdown = { total: number; sources: RewardSource[] };
 export type SpSources = { total: number; event_total: number; other: number; sources: { action_type: string; is_legacy?: boolean; events: number; sp: number }[] };
-type RewardAchievement = { id: string; title: string; is_seasonal?: boolean | null; tiers?: { is_unlocked: boolean; sp_reward?: number | null; tier: string }[] | null };
+type RewardAchievement = { id: string; title: string; is_seasonal?: boolean | null; tiers?: { is_unlocked: boolean; sp_reward?: number | null; tier: string; req?: string | null; description?: string | null }[] | null };
 
 const SP_LABELS: Record<string, string> = {
   match_participation: "Match participation", match_start_base: "Match start",
@@ -35,6 +35,7 @@ export function apBreakdown(achievements: RewardAchievement[], seasonal: boolean
     if (!tiers.length) return [];
     return [{ id: a.id, label: a.title, count: tiers.length,
       amount: tiers.reduce((sum, t) => sum + Number(t.sp_reward), 0),
+      requirement: tiers.map((t) => `${t.tier}: ${[t.req, t.description].filter(Boolean).join(" — ")}`).filter((text) => !text.endsWith(": ")).join(" · "),
       detail: tiers.map((t) => `${t.tier}: ${Number(t.sp_reward).toLocaleString()} AP`).join(" · ") }];
   });
   return { total: sources.reduce((sum, s) => sum + s.amount, 0), sources: sortRewardSources(sources) };

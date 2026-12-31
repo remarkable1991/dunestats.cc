@@ -790,7 +790,7 @@ function ProfilePage() {
                     </h2>
                     <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                       {closingIn.map((a) => (
-                        <AchievementBadge key={a.id} a={a} featured />
+                        <AchievementBadge key={a.id} a={a} featured seasonId={achSeasonId} />
                       ))}
                     </div>
                   </div>
@@ -857,7 +857,7 @@ function ProfilePage() {
                 </div>
                 <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {shownAchievements.map((a) => (
-                    <AchievementBadge key={a.id} a={a} />
+                    <AchievementBadge key={a.id} a={a} seasonId={achSeasonId} />
                   ))}
                   {shownAchievements.length === 0 && (
                     <p className="text-muted-foreground text-sm">Nothing here yet.</p>

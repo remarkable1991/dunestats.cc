@@ -134,3 +134,9 @@
 - [x] Show the lobby as soon as its main record arrives; stalled or failed loads show a retry instead of an endless spinner.
 - [x] Run follow-up lookups together, reuse linked match results, fetch title colors only for listed players, and refresh only the changed part on live updates.
 - [x] Verify 4 loading tests, linked/started lobbies on desktop and phone, and failed-load retry.
+
+# Achievement pages
+- [ ] Link profile AP sources and explain unlocked tier requirements.
+- [ ] Add achievement pages with seasonal/lifetime views, per-tier holders and first unlocks.
+- [ ] Derive historical dates safely and check counts against current achievements.
+- [ ] Check tests, desktop/mobile views and build.

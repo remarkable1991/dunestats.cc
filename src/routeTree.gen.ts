@@ -29,6 +29,7 @@ import { Route as TournamentRouteImport } from './routes/tournament'
 import { Route as TournamentRegisterRouteImport } from './routes/tournament-register'
 import { Route as UnsubscribeRouteImport } from './routes/unsubscribe'
 import { Route as UploadRouteImport } from './routes/upload'
+import { Route as AchievementsIdRouteImport } from './routes/achievements.$id'
 import { Route as AdminDonationsRouteImport } from './routes/admin/donations'
 import { Route as AdminFormatsRouteImport } from './routes/admin/formats'
 import { Route as AdminLfgHistoryRouteImport } from './routes/admin/lfg-history'
@@ -158,6 +159,11 @@ const UnsubscribeRoute = UnsubscribeRouteImport.update({
 const UploadRoute = UploadRouteImport.update({
   id: '/upload',
   path: '/upload',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AchievementsIdRoute = AchievementsIdRouteImport.update({
+  id: '/achievements/$id',
+  path: '/achievements/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminDonationsRoute = AdminDonationsRouteImport.update({
@@ -334,6 +340,7 @@ export interface FileRoutesByFullPath {
   '/tournament-register': typeof TournamentRegisterRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/upload': typeof UploadRoute
+  '/achievements/$id': typeof AchievementsIdRoute
   '/admin/donations': typeof AdminDonationsRoute
   '/admin/formats': typeof AdminFormatsRoute
   '/admin/lfg-history': typeof AdminLfgHistoryRoute
@@ -386,6 +393,7 @@ export interface FileRoutesByTo {
   '/tournament-register': typeof TournamentRegisterRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/upload': typeof UploadRoute
+  '/achievements/$id': typeof AchievementsIdRoute
   '/admin/donations': typeof AdminDonationsRoute
   '/admin/formats': typeof AdminFormatsRoute
   '/admin/lfg-history': typeof AdminLfgHistoryRoute
@@ -439,6 +447,7 @@ export interface FileRoutesById {
   '/tournament-register': typeof TournamentRegisterRoute
   '/unsubscribe': typeof UnsubscribeRoute
   '/upload': typeof UploadRoute
+  '/achievements/$id': typeof AchievementsIdRoute
   '/admin/donations': typeof AdminDonationsRoute
   '/admin/formats': typeof AdminFormatsRoute
   '/admin/lfg-history': typeof AdminLfgHistoryRoute
@@ -493,6 +502,7 @@ export interface FileRouteTypes {
     | '/tournament-register'
     | '/unsubscribe'
     | '/upload'
+    | '/achievements/$id'
     | '/admin/donations'
     | '/admin/formats'
     | '/admin/lfg-history'
@@ -545,6 +555,7 @@ export interface FileRouteTypes {
     | '/tournament-register'
     | '/unsubscribe'
     | '/upload'
+    | '/achievements/$id'
     | '/admin/donations'
     | '/admin/formats'
     | '/admin/lfg-history'
@@ -597,6 +608,7 @@ export interface FileRouteTypes {
     | '/tournament-register'
     | '/unsubscribe'
     | '/upload'
+    | '/achievements/$id'
     | '/admin/donations'
     | '/admin/formats'
     | '/admin/lfg-history'
@@ -650,6 +662,7 @@ export interface RootRouteChildren {
   TournamentRegisterRoute: typeof TournamentRegisterRoute
   UnsubscribeRoute: typeof UnsubscribeRoute
   UploadRoute: typeof UploadRoute
+  AchievementsIdRoute: typeof AchievementsIdRoute
   AdminDonationsRoute: typeof AdminDonationsRoute
   AdminFormatsRoute: typeof AdminFormatsRoute
   AdminLfgHistoryRoute: typeof AdminLfgHistoryRoute
@@ -822,6 +835,13 @@ declare module '@tanstack/react-router' {
       path: '/upload'
       fullPath: '/upload'
       preLoaderRoute: typeof UploadRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/achievements/$id': {
+      id: '/achievements/$id'
+      path: '/achievements/$id'
+      fullPath: '/achievements/$id'
+      preLoaderRoute: typeof AchievementsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin/donations': {
@@ -1058,6 +1078,7 @@ const rootRouteChildren: RootRouteChildren = {
   TournamentRegisterRoute: TournamentRegisterRoute,
   UnsubscribeRoute: UnsubscribeRoute,
   UploadRoute: UploadRoute,
+  AchievementsIdRoute: AchievementsIdRoute,
   AdminDonationsRoute: AdminDonationsRoute,
   AdminFormatsRoute: AdminFormatsRoute,
   AdminLfgHistoryRoute: AdminLfgHistoryRoute,

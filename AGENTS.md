@@ -52,3 +52,4 @@
 - League formats: `lib/league-formats.ts`; trigger `lfg_league_format_at_start`; `/admin/formats`.
 - Account merge: `/merge-account`; HMAC proof + `merge_user_accounts`.
 - League stars: pure `lib/league-stars.ts`; computed on read.
+- Achievement dates: read-only aggregate; exclude undated imports from firsts.
