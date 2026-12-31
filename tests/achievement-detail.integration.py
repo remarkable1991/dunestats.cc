@@ -23,3 +23,32 @@ with concurrent.futures.ThreadPoolExecutor(max_workers=4) as e:
 print('Compared',len(a),'achievements across',len(players),'profiles. Mismatches:',len(out))
 for x in out: print(x)
 assert not out, "Reconstructed tiers differ from profile achievements"
+
+# Independently reconstruct the seasonal game-volume unlock date from the raw scorecards.
+from datetime import datetime
+from urllib.parse import urlencode
+
+def read(path):
+ request=urllib.request.Request(os.environ['SUPABASE_URL']+'/rest/v1/'+path,headers={'apikey':KEY,'Authorization':'Bearer '+KEY})
+ return json.load(urllib.request.urlopen(request))
+season=read('sp_seasons?id=eq.1&select=starts_at,ends_at')[0]
+start=datetime.fromisoformat(season['starts_at']); end=datetime.fromisoformat(season['ends_at'])
+detail=rpc('get_achievement_detail',{'p_id':'vol_games_season','p_season_id':1})
+for player in ['shipitholla','spellcastermax','muaddib (lkchehade)']:
+ rows=[];offset=0
+ while True:
+  batch=read('game_results?'+urlencode({'select':'id,game_id,games(created_at,source)','player_name':'ilike.'+player,'order':'id.asc','offset':offset,'limit':500}))
+  rows+=batch
+  if len(batch)<500:break
+  offset+=500
+ eligible=sorted((r for r in rows if start<=datetime.fromisoformat(r['games']['created_at'])<end),key=lambda r:(r['games']['created_at'],r['game_id'],r['id']))
+ holder=next(h for h in detail['holders'] if h['key']==player)
+ for i,t in enumerate(detail['achievement']['tiers']):
+  recorded=next(h for h in holder['tiers'] if h['t']==i+1)
+  if len(eligible)<t['target']:
+   assert recorded['at'] is None
+  else:
+   source=eligible[t['target']-1]
+   assert datetime.fromisoformat(recorded['at'])==datetime.fromisoformat(source['games']['created_at']), (player,t['tier'],'unlock date differs')
+   assert recorded['legacy']==(source['games']['source']=='csv_seed')
+print('Seasonal volume unlock dates match the exact threshold scorecards for three players.')

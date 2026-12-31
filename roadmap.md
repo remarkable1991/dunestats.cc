@@ -136,7 +136,7 @@
 - [x] Verify 4 loading tests, linked/started lobbies on desktop and phone, and failed-load retry.
 
 # Achievement pages
-- [ ] Link profile AP sources and explain unlocked tier requirements.
-- [ ] Add achievement pages with seasonal/lifetime views, per-tier holders and first unlocks.
-- [ ] Derive historical dates safely and check counts against current achievements.
-- [ ] Check tests, desktop/mobile views and build.
+- [x] Link profile AP sources and explain unlocked tier requirements.
+- [x] Add achievement pages with seasonal/lifetime views, per-tier holders and first unlocks.
+- [x] Derive historical dates safely and check counts against current achievements.
+- [x] Check tests, desktop/mobile views and build.

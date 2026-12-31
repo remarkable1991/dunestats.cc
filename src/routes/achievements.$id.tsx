@@ -1,4 +1,4 @@
-import { createFileRoute, Link, notFound, type ErrorComponentProps } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, useRouter, type ErrorComponentProps } from "@tanstack/react-router";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { Navbar } from "@/components/Navbar";
@@ -23,7 +23,7 @@ export const Route = createFileRoute("/achievements/$id")({
     const description = "Achievement requirements, tier rewards, player counts and the first recorded unlocks in Dune: Imperium Digital.";
     return { meta: [{ title }, { name: "description", content: description }, { property: "og:title", content: title }, { property: "og:description", content: description }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }, ...(!loaderData ? [{ name: "robots", content: "noindex" }] : [])] };
   },
-  errorComponent: ({ error, reset }: ErrorComponentProps) => <><Navbar /><main className="container mx-auto px-4 py-10"><p>{error instanceof Error ? error.message : "Achievement unavailable."}</p><Button className="mt-3" onClick={reset}>Try again</Button></main></>,
+  errorComponent: ({ error, reset }: ErrorComponentProps) => { const router = useRouter(); return <><Navbar /><main className="container mx-auto px-4 py-10"><p>{error instanceof Error ? error.message : "Achievement unavailable."}</p><Button className="mt-3" onClick={() => void router.invalidate().then(reset)}>Try again</Button></main></>; },
   notFoundComponent: () => <><Navbar /><main className="container mx-auto px-4 py-10"><h1 className="font-display text-2xl">Achievement not found</h1><Link to="/rewards/$" params={{ _splat: "ap" }} className="text-sand">Go to AP rankings</Link></main></>,
   component: AchievementPage,
 });
@@ -45,7 +45,7 @@ function AchievementPage() {
   return <div className="min-h-screen bg-background"><Navbar /><main className="container mx-auto max-w-5xl px-4 py-8 space-y-6">
     <Link to="/rewards/$" params={{ _splat: "ap" }} search={{ scope: a.is_seasonal ? "seasonal" : "lifetime" }} className="text-sm text-sand hover:underline">← Achievement Points rankings</Link>
     <header><p className="text-xs uppercase tracking-widest text-muted-foreground">{a.category} · {a.is_seasonal ? seasons.find((s) => s.id === detail.season_id)?.name ?? "Seasonal" : "Lifetime"}</p><h1 className="mt-2 font-display text-3xl sm:text-4xl">{a.title}</h1>
-      <p className="mt-3 text-sm text-muted-foreground">Explore what each tier requires, how many players earned it and who reached it first. AP is hypothetical — earning achievements never adds SP.</p>
+      <p className="mt-3 text-sm text-muted-foreground">Explore what each tier requires, how many players earned it and who reached it first. Percentages include players with recorded matches or relevant achievement activity in this period. AP is hypothetical — earning achievements never adds SP.</p>
     </header>
     <div className="flex flex-wrap gap-3 items-center">
       {paired && <div className="flex gap-1 rounded-md border border-border p-1" aria-label="Achievement period">{[false,true].map((seasonal) => <Link key={String(seasonal)} to="/achievements/$id" params={{ id: achievementScopeId(id,seasonal) }} search={{ ...(search.season == null ? {} : { season: search.season }) }} className={`rounded px-3 py-2 text-sm ${a.is_seasonal===seasonal ? "bg-sand text-background" : "text-muted-foreground hover:text-foreground"}`}>{seasonal ? "Seasonal" : "Lifetime"}</Link>)}</div>}
