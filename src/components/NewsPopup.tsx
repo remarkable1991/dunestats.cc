@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Megaphone } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
+import { RecapPopup } from "@/components/RecapPopup";
 import {
   Dialog,
   DialogContent,
@@ -14,10 +15,12 @@ import {
 type News = { id: string; headline: string; body: string; cta_label: string | null; cta_url: string | null; created_at: string };
 
 /** Shows news posts from the last 7 days once per player until dismissed. */
-export function NewsPopup({ userId, blocked }: { userId: string; blocked: boolean }) {
+export function NewsPopup({ userId, blocked, showRecap = true }: { userId: string; blocked: boolean; showRecap?: boolean }) {
   const [items, setItems] = useState<News[]>([]);
+  const [newsChecked, setNewsChecked] = useState(false);
 
   useEffect(() => {
+    setNewsChecked(false);
     const since = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
     Promise.all([
       (supabase as any).from("news_posts").select("*").gte("created_at", since).order("created_at"),
@@ -25,6 +28,7 @@ export function NewsPopup({ userId, blocked }: { userId: string; blocked: boolea
     ]).then(([n, d]) => {
       const seen = new Set((d.data ?? []).map((r: any) => r.reference_id));
       setItems(((n.data ?? []) as News[]).filter((x) => !seen.has(x.id)));
+      setNewsChecked(true);
     });
   }, [userId]);
 
@@ -36,6 +40,8 @@ export function NewsPopup({ userId, blocked }: { userId: string; blocked: boolea
   };
 
   return (
+    <>
+    {showRecap && <RecapPopup userId={userId} blocked={blocked || !newsChecked || !!current} />}
     <Dialog open={!blocked && !!current} onOpenChange={(o) => !o && dismiss()}>
       <DialogContent className="max-h-[85dvh] flex flex-col">
         {current ? (
@@ -60,5 +66,6 @@ export function NewsPopup({ userId, blocked }: { userId: string; blocked: boolea
         ) : null}
       </DialogContent>
     </Dialog>
+    </>
   );
 }

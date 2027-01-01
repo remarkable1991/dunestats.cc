@@ -123,7 +123,7 @@ function ReferralCard({ r, onDismiss }: { r: MediumReferral; onDismiss: () => vo
   );
 }
 
-export function NotificationCenter() {
+export function NotificationCenter({ showRecap = true }: { showRecap?: boolean }) {
   const { userId, data, dismiss, clearAll, unreadCount } = useNotifications();
   const [open, setOpen] = useState(false);
   const [modalIndex, setModalIndex] = useState(0);
@@ -345,7 +345,7 @@ export function NotificationCenter() {
           ) : null}
         </DialogContent>
       </Dialog>
-      <NewsPopup userId={userId} blocked={!!checkin || !!current} />
+      <NewsPopup userId={userId} blocked={!!checkin || !!current} showRecap={showRecap} />
     </>
   );
 }

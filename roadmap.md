@@ -140,3 +140,9 @@
 - [x] Add achievement pages with seasonal/lifetime views, per-tier holders and first unlocks.
 - [x] Derive historical dates safely and check counts against current achievements.
 - [x] Check tests, desktop/mobile views and build.
+
+# Personal 2026 recap
+- [x] Build scoped yearly statistics and import-exclusion tests.
+- [x] Add recap link, personal page and coordinated once-dismissed popup.
+- [x] Verify live-data totals, desktop/mobile recap, match navigation and build.
+- [ ] Verify automatic popup and account-wide dismissal with a real sign-in — blocked because the user-managed Supabase connection cannot supply a browser session.

@@ -48,6 +48,7 @@ import { Route as LfgIdRouteImport } from './routes/lfg_.$id'
 import { Route as MatchMatchIdRouteImport } from './routes/match.$matchId'
 import { Route as PlayersKeyRouteImport } from './routes/players.$key'
 import { Route as RUsernameRouteImport } from './routes/r.$username'
+import { Route as Recap2026RouteImport } from './routes/recap.2026'
 import { Route as RewardsIndexRouteImport } from './routes/rewards.index'
 import { Route as RewardsSplatRouteImport } from './routes/rewards.$'
 import { Route as SeasonTournamentSeasonRouteImport } from './routes/season-tournament.$season'
@@ -256,6 +257,11 @@ const RUsernameRoute = RUsernameRouteImport.update({
   path: '/r/$username',
   getParentRoute: () => rootRouteImport,
 } as any)
+const Recap2026Route = Recap2026RouteImport.update({
+  id: '/recap/2026',
+  path: '/recap/2026',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const RewardsIndexRoute = RewardsIndexRouteImport.update({
   id: '/rewards/',
   path: '/rewards/',
@@ -358,6 +364,7 @@ export interface FileRoutesByFullPath {
   '/match/$matchId': typeof MatchMatchIdRoute
   '/players/$key': typeof PlayersKeyRoute
   '/r/$username': typeof RUsernameRoute
+  '/recap/2026': typeof Recap2026Route
   '/rewards/$': typeof RewardsSplatRoute
   '/season-tournament/$season': typeof SeasonTournamentSeasonRoute
   '/stats/$': typeof StatsSplatRoute
@@ -411,6 +418,7 @@ export interface FileRoutesByTo {
   '/match/$matchId': typeof MatchMatchIdRoute
   '/players/$key': typeof PlayersKeyRoute
   '/r/$username': typeof RUsernameRoute
+  '/recap/2026': typeof Recap2026Route
   '/rewards/$': typeof RewardsSplatRoute
   '/season-tournament/$season': typeof SeasonTournamentSeasonRoute
   '/stats/$': typeof StatsSplatRoute
@@ -465,6 +473,7 @@ export interface FileRoutesById {
   '/match/$matchId': typeof MatchMatchIdRoute
   '/players/$key': typeof PlayersKeyRoute
   '/r/$username': typeof RUsernameRoute
+  '/recap/2026': typeof Recap2026Route
   '/rewards/$': typeof RewardsSplatRoute
   '/season-tournament/$season': typeof SeasonTournamentSeasonRoute
   '/stats/$': typeof StatsSplatRoute
@@ -520,6 +529,7 @@ export interface FileRouteTypes {
     | '/match/$matchId'
     | '/players/$key'
     | '/r/$username'
+    | '/recap/2026'
     | '/rewards/$'
     | '/season-tournament/$season'
     | '/stats/$'
@@ -573,6 +583,7 @@ export interface FileRouteTypes {
     | '/match/$matchId'
     | '/players/$key'
     | '/r/$username'
+    | '/recap/2026'
     | '/rewards/$'
     | '/season-tournament/$season'
     | '/stats/$'
@@ -626,6 +637,7 @@ export interface FileRouteTypes {
     | '/match/$matchId'
     | '/players/$key'
     | '/r/$username'
+    | '/recap/2026'
     | '/rewards/$'
     | '/season-tournament/$season'
     | '/stats/$'
@@ -680,6 +692,7 @@ export interface RootRouteChildren {
   MatchMatchIdRoute: typeof MatchMatchIdRoute
   PlayersKeyRoute: typeof PlayersKeyRoute
   RUsernameRoute: typeof RUsernameRoute
+  Recap2026Route: typeof Recap2026Route
   RewardsSplatRoute: typeof RewardsSplatRoute
   SeasonTournamentSeasonRoute: typeof SeasonTournamentSeasonRoute
   StatsSplatRoute: typeof StatsSplatRoute
@@ -970,6 +983,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RUsernameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/recap/2026': {
+      id: '/recap/2026'
+      path: '/recap/2026'
+      fullPath: '/recap/2026'
+      preLoaderRoute: typeof Recap2026RouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/rewards/': {
       id: '/rewards/'
       path: '/rewards'
@@ -1096,6 +1116,7 @@ const rootRouteChildren: RootRouteChildren = {
   MatchMatchIdRoute: MatchMatchIdRoute,
   PlayersKeyRoute: PlayersKeyRoute,
   RUsernameRoute: RUsernameRoute,
+  Recap2026Route: Recap2026Route,
   RewardsSplatRoute: RewardsSplatRoute,
   SeasonTournamentSeasonRoute: SeasonTournamentSeasonRoute,
   StatsSplatRoute: StatsSplatRoute,

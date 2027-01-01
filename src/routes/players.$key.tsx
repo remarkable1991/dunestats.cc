@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Navbar } from "@/components/Navbar";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { supabase } from "@/integrations/supabase/client";
 import { GAME_VERSIONS, type GameVersion } from "@/lib/game-version";
 import { User as UserIcon, BadgeCheck, Trophy, Medal, ArrowUp, ArrowDown, ArrowUpDown, Target, History, TrendingUp, Heart, type LucideIcon } from "lucide-react";
@@ -646,6 +647,7 @@ function ProfilePage() {
           <p className="text-muted-foreground">
             {leagueOnly ? "League stats only." : "Personal stats across all leaderboard versions."}
           </p>
+          <Button asChild variant="outline" size="sm"><Link to="/recap/2026" search={{ player: playerKey }}>2026 Recap</Link></Button>
           <div className="flex items-center gap-2">
             {leagueOnly && leagueRows.length > 1 && (
               <select

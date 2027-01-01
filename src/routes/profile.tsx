@@ -232,6 +232,12 @@ function ProfileLanding() {
 
         {userId && <SpProgress userId={userId} />}
 
+        <Card className="p-5 border-sand/40 bg-linear-to-br from-sand/10 to-card mb-6">
+          <h2 className="font-display text-lg text-sand mb-2">Your 2026 Recap</h2>
+          <p className="text-sm text-muted-foreground mb-3">Revisit your games, Elo peaks, tournament results and familiar rivals. Historic imports are excluded.</p>
+          <Button asChild variant="outline"><Link to="/recap/2026">Open my 2026 recap</Link></Button>
+        </Card>
+
 
         {myWins.length > 0 && (
           <Card className="p-5 border-sand/40 bg-gradient-to-br from-card to-card/40 mb-6">
