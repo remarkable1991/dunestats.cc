@@ -2,7 +2,7 @@ export const RECAP_START = "2026-01-01T00:00:00.000Z";
 export const RECAP_END = "2027-01-01T00:00:00.000Z";
 export const recapKey = (s: string) => s.trim().toLowerCase();
 export type RecapSeat = { player_name: string; leader_name: string | null; points: number; placement: number; elo_delta_overall: number | null };
-export type RecapGame = { id: string; public_match_id: string | null; source: string; created_at: string; is_league: boolean | null; tournament_num: number | null; game_results: RecapSeat[] };
+export type RecapGame = { id: string; public_match_id: string | null; source: string; created_at: string; is_league: boolean | null; tournament_num: number | null; board_version?: string | null; has_rise_of_ix?: boolean | null; has_immortality?: boolean | null; has_epic_mode?: boolean | null; game_results: RecapSeat[] };
 export type RecapDelta = { game_id: string; season: number; elo_delta: number; created_at: string; rank_after: number | null };
 export type RecapTournament = { tournament_num: number; name: string; start_date: string | null; end_date: string | null };
 export type RecapFinish = { tournament_num: number; round_type: string; table_identifier: string; placement: number | null; player_name: string };
@@ -19,27 +19,50 @@ export function recapStreak(days: string[]) {
   }
   return longest;
 }
-export function buildPersonalRecap(playerKey: string, history: RecapGame[], deltas: RecapDelta[], tournaments: RecapTournament[], finishes: RecapFinish[]) {
+export type RecapRatingRow = { game_id: string; player_name: string; elo_delta_overall: number | null; games: { created_at: string } };
+export function historicalRatings(rows: RecapRatingRow[]) {
+  const totals = new Map<string, number>(), before = new Map<string, number>();
+  for (const row of [...rows].sort((a,b) => a.games.created_at.localeCompare(b.games.created_at) || a.game_id.localeCompare(b.game_id))) {
+    const key = recapKey(row.player_name), rating = totals.get(key) ?? 1000;
+    before.set(`${row.game_id}:${key}`,rating);
+    if (row.elo_delta_overall != null) totals.set(key,rating + Number(row.elo_delta_overall));
+  }
+  return before;
+}
+export function recapMode(g: RecapGame) {
+  const board = g.board_version === "uprising" ? "Uprising" : g.board_version ? "Base Game" : "Unspecified mode";
+  return [board, g.has_rise_of_ix && "Rise of Ix", g.has_immortality && "Immortality", g.has_epic_mode && "Epic"].filter(Boolean).join(" · ");
+}
+export function buildPersonalRecap(playerKey: string, history: RecapGame[], deltas: RecapDelta[], tournaments: RecapTournament[], finishes: RecapFinish[], ratingRows: RecapRatingRow[] = []) {
   const key = recapKey(playerKey);
   const ordered = [...history].filter(g => g.game_results.some(s => recapKey(s.player_name) === key))
     .sort((a,b) => a.created_at.localeCompare(b.created_at) || a.id.localeCompare(b.id));
   const games = ordered.filter(isRecapGame);
   const mine = (g: RecapGame) => g.game_results.find(s => recapKey(s.player_name) === key)!;
   const wins = games.filter(g => mine(g).placement === 1);
-  const rivals = new Map<string, { key: string; name: string; games: number; ahead: number; behind: number; tied: number }>();
-  const leaders = new Map<string, { name: string; games: number; wins: number }>();
+  const beforeRatings = historicalRatings(ratingRows);
+  const modes = new Map<string, { name: string; games: number; wins: number; placementTotal: number }>();
+  const rivals = new Map<string, { key: string; name: string; games: number; ahead: number; behind: number; tied: number; expected: number; compared: number; actual: number }>();
+  const leaders = new Map<string, { name: string; games: number; wins: number; placementTotal: number }>();
   const months = new Map<string, number>();
   for (const g of games) {
     const me = mine(g);
+    const modeName = recapMode(g), mode = modes.get(modeName) ?? {name: modeName,games:0,wins:0,placementTotal:0};
+    mode.games++; mode.wins += me.placement === 1 ? 1 : 0; mode.placementTotal += me.placement; modes.set(modeName,mode);
     const month = g.created_at.slice(0,7); months.set(month, (months.get(month) ?? 0) + 1);
     if (me.leader_name) {
-      const l = leaders.get(me.leader_name) ?? { name: me.leader_name, games: 0, wins: 0 };
-      l.games++; if (me.placement === 1) l.wins++; leaders.set(l.name, l);
+      const l = leaders.get(me.leader_name) ?? { name: me.leader_name, games: 0, wins: 0, placementTotal: 0 };
+      l.games++; l.placementTotal += me.placement; if (me.placement === 1) l.wins++; leaders.set(l.name, l);
     }
     for (const other of g.game_results) {
       const k = recapKey(other.player_name); if (k === key) continue;
-      const r = rivals.get(k) ?? { key: k, name: other.player_name, games: 0, ahead: 0, behind: 0, tied: 0 };
+      const r = rivals.get(k) ?? { key: k, name: other.player_name, games: 0, ahead: 0, behind: 0, tied: 0, expected: 0, compared: 0, actual: 0 };
       r.games++; if (me.placement < other.placement) r.ahead++; else if (me.placement > other.placement) r.behind++; else r.tied++;
+      const myRating = beforeRatings.get(`${g.id}:${key}`), theirRating = beforeRatings.get(`${g.id}:${k}`);
+      if (myRating != null && theirRating != null) {
+        r.expected += 1 / (1 + 10 ** ((theirRating-myRating)/400)); r.compared++;
+        r.actual += me.placement < other.placement ? 1 : me.placement === other.placement ? 0.5 : 0;
+      }
       rivals.set(k,r);
     }
   }
@@ -85,17 +108,21 @@ export function buildPersonalRecap(playerKey: string, history: RecapGame[], delt
   const margin = (g: RecapGame) => vp(g) - Math.max(...g.game_results.filter(s => recapKey(s.player_name) !== key).map(s => s.points));
   const biggestWin = [...wins].filter(g => g.game_results.length > 1).sort((a,b) => margin(b)-margin(a) || vp(b)-vp(a))[0] ?? null;
   const biggestLoss = [...games].filter(g => mine(g).placement > 1 && g.game_results.length > 1).sort((a,b) => margin(a)-margin(b))[0] ?? null;
+  const performance = (items: {name:string;games:number;wins:number;placementTotal:number}[]) => items.map(l => ({...l,winRate:l.wins/l.games,averagePlacement:l.placementTotal/l.games}));
+  const allLeaders = performance([...leaders.values()]), allModes = performance([...modes.values()]);
+  const best = (items: typeof allLeaders) => [...items].filter(l=>l.games>=5).sort((a,b)=>b.winRate-a.winRate || a.averagePlacement-b.averagePlacement || b.games-a.games || a.name.localeCompare(b.name))[0] ?? null;
   return { playerKey: key, name: games[0] ? mine(games[0]).player_name : playerKey, games: games.length, leagueGames: games.filter(g => g.is_league).length,
     nonLeagueGames: games.filter(g => !g.is_league).length, wins: wins.length, activeDays: new Set(dates).size, longestStreak: recapStreak(dates),
     leagueActiveDays: new Set(leagueDates).size, leagueStreak: recapStreak(leagueDates),
     busiestMonth: [...months].sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0]))[0] ?? null,
     rivals: [...rivals.values()].sort((a,b) => b.games-a.games || a.key.localeCompare(b.key)).slice(0,3), uniqueOpponents: rivals.size,
-    leaders: [...leaders.values()].sort((a,b) => b.games-a.games || a.name.localeCompare(b.name)).slice(0,3),
+    bestLeader: best(allLeaders), bestMode: best(allModes), modes: allModes.sort((a,b)=>b.games-a.games || a.name.localeCompare(b.name)),
+    leaders: allLeaders.sort((a,b) => b.games-a.games || a.name.localeCompare(b.name)).slice(0,3),
     tournaments: yearTournaments.filter(t => participated.has(t.tournament_num)), bestFinal: grandFinals[0] ?? null,
     overall: { gains: overallGains, losses: overallLosses, net: overallGains+overallLosses, peak: overallPeak, ...highlights(overallSteps) },
     league: { gains: leagueGains, losses: leagueLosses, net: leagueGains+leagueLosses, peak: leaguePeak, bestRank, ratedGames: leagueSteps.length, ...highlights(leagueSteps) },
-    biggestWin: biggestWin ? { game: biggestWin, points: vp(biggestWin), margin: margin(biggestWin) } : null,
-    biggestLoss: biggestLoss ? { game: biggestLoss, points: vp(biggestLoss), margin: -margin(biggestLoss) } : null,
+    biggestWin: biggestWin ? { game: biggestWin, points: vp(biggestWin), opponentPoints: vp(biggestWin)-margin(biggestWin), margin: margin(biggestWin) } : null,
+    biggestLoss: biggestLoss ? { game: biggestLoss, points: vp(biggestLoss), opponentPoints: vp(biggestLoss)-margin(biggestLoss), margin: -margin(biggestLoss) } : null,
   };
 }
 export type PersonalRecap = ReturnType<typeof buildPersonalRecap>;

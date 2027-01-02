@@ -1,6 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { buildPersonalRecap, recapKey, type RecapGame, type RecapDelta, type RecapTournament, type RecapFinish } from "./personal-recap";
+import { buildPersonalRecap, recapKey, type RecapGame, type RecapDelta, type RecapTournament, type RecapFinish, type RecapRatingRow } from "./personal-recap";
 
 /** Public scorecards only: no account, registration, email or identity-map data. */
 export const getPersonalRecap = createServerFn({ method: "GET" })
@@ -37,7 +37,7 @@ export const getPersonalRecap = createServerFn({ method: "GET" })
     for (let i=0;i<ids.length;i+=400) {
       const batches = [0,100,200,300].map(offset => ids.slice(i+offset,i+offset+100)).filter(batch => batch.length);
       const pages = await Promise.all(batches.map(async batch => {
-        const result = await db.from("games").select("id,public_match_id,source,created_at,is_league,tournament_num,game_results(player_name,leader_name,points,placement,elo_delta_overall)")
+        const result = await db.from("games").select("id,public_match_id,source,created_at,is_league,tournament_num,board_version,has_rise_of_ix,has_immortality,has_epic_mode,game_results(player_name,leader_name,points,placement,elo_delta_overall)")
           .in("id",batch).lt("created_at","2027-01-01");
         if (result.error) throw new Error("Your recap could not be loaded. Please try again.");
         return result.data as RecapGame[];
@@ -49,5 +49,12 @@ export const getPersonalRecap = createServerFn({ method: "GET" })
       const id = `${f.tournament_num}:${f.round_type}:${f.table_identifier}:${recapKey(f.player_name)}`;
       if (f.placement != null || !unique.has(id)) unique.set(id, f);
     }
-    return buildPersonalRecap(player, history, deltas, ts.data as RecapTournament[], [...unique.values()]);
+    const base = buildPersonalRecap(player, history, deltas, ts.data as RecapTournament[], [...unique.values()]);
+    const ratingRows = history.flatMap(g => g.game_results.filter(s=>recapKey(s.player_name)===player).map(s=>({game_id:g.id,player_name:s.player_name,elo_delta_overall:s.elo_delta_overall,games:{created_at:g.created_at}})));
+    // Only the three regular rivals, using public scorecard history (including rating baselines).
+    const opponentRows = await Promise.all(base.rivals.map(r => {
+      const escaped = r.key.replace(/[\\%_]/g, "\\$&");
+      return fetchAllPages<RecapRatingRow>((from,to,count)=>db.from("game_results").select("game_id,player_name,elo_delta_overall,games!inner(created_at)",count ? {count:"exact"}:{}).ilike("player_name",escaped).lt("games.created_at","2027-01-01").order("id").range(from,to).returns<RecapRatingRow[]>());
+    }));
+    return buildPersonalRecap(player, history, deltas, ts.data as RecapTournament[], [...unique.values()], [...ratingRows,...opponentRows.flat()]);
   });

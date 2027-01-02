@@ -56,6 +56,7 @@ import { Route as StatsIndexRouteImport } from './routes/stats.index'
 import { Route as StatsSplatRouteImport } from './routes/stats.$'
 import { Route as TournamentRegisterNumRouteImport } from './routes/tournament-register_.$num'
 import { Route as TournamentNumRouteImport } from './routes/tournament_.$num'
+import { Route as ApiRecapPortraitSlugRouteImport } from './routes/api/recap-portrait/$slug'
 import { Route as LeadersOriginSlugRouteImport } from './routes/leaders.$origin.$slug'
 import { Route as LfgIdManualreportRouteImport } from './routes/lfg_.$id_.manualreport'
 import { Route as TournamentNumTableRouteImport } from './routes/tournament_.$num_.$table'
@@ -297,6 +298,11 @@ const TournamentNumRoute = TournamentNumRouteImport.update({
   path: '/tournament/$num',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiRecapPortraitSlugRoute = ApiRecapPortraitSlugRouteImport.update({
+  id: '/api/recap-portrait/$slug',
+  path: '/api/recap-portrait/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LeadersOriginSlugRoute = LeadersOriginSlugRouteImport.update({
   id: '/leaders/$origin/$slug',
   path: '/leaders/$origin/$slug',
@@ -373,6 +379,7 @@ export interface FileRoutesByFullPath {
   '/leaderboard/': typeof LeaderboardIndexRoute
   '/rewards/': typeof RewardsIndexRoute
   '/stats/': typeof StatsIndexRoute
+  '/api/recap-portrait/$slug': typeof ApiRecapPortraitSlugRoute
   '/leaders/$origin/$slug': typeof LeadersOriginSlugRoute
   '/lfg/$id/manualreport': typeof LfgIdManualreportRoute
   '/tournament/$num/$table': typeof TournamentNumTableRoute
@@ -427,6 +434,7 @@ export interface FileRoutesByTo {
   '/leaderboard': typeof LeaderboardIndexRoute
   '/rewards': typeof RewardsIndexRoute
   '/stats': typeof StatsIndexRoute
+  '/api/recap-portrait/$slug': typeof ApiRecapPortraitSlugRoute
   '/leaders/$origin/$slug': typeof LeadersOriginSlugRoute
   '/lfg/$id/manualreport': typeof LfgIdManualreportRoute
   '/tournament/$num/$table': typeof TournamentNumTableRoute
@@ -482,6 +490,7 @@ export interface FileRoutesById {
   '/leaderboard/': typeof LeaderboardIndexRoute
   '/rewards/': typeof RewardsIndexRoute
   '/stats/': typeof StatsIndexRoute
+  '/api/recap-portrait/$slug': typeof ApiRecapPortraitSlugRoute
   '/leaders/$origin/$slug': typeof LeadersOriginSlugRoute
   '/lfg_/$id_/manualreport': typeof LfgIdManualreportRoute
   '/tournament_/$num_/$table': typeof TournamentNumTableRoute
@@ -538,6 +547,7 @@ export interface FileRouteTypes {
     | '/leaderboard/'
     | '/rewards/'
     | '/stats/'
+    | '/api/recap-portrait/$slug'
     | '/leaders/$origin/$slug'
     | '/lfg/$id/manualreport'
     | '/tournament/$num/$table'
@@ -592,6 +602,7 @@ export interface FileRouteTypes {
     | '/leaderboard'
     | '/rewards'
     | '/stats'
+    | '/api/recap-portrait/$slug'
     | '/leaders/$origin/$slug'
     | '/lfg/$id/manualreport'
     | '/tournament/$num/$table'
@@ -646,6 +657,7 @@ export interface FileRouteTypes {
     | '/leaderboard/'
     | '/rewards/'
     | '/stats/'
+    | '/api/recap-portrait/$slug'
     | '/leaders/$origin/$slug'
     | '/lfg_/$id_/manualreport'
     | '/tournament_/$num_/$table'
@@ -701,6 +713,7 @@ export interface RootRouteChildren {
   LeaderboardIndexRoute: typeof LeaderboardIndexRoute
   RewardsIndexRoute: typeof RewardsIndexRoute
   StatsIndexRoute: typeof StatsIndexRoute
+  ApiRecapPortraitSlugRoute: typeof ApiRecapPortraitSlugRoute
   LeadersOriginSlugRoute: typeof LeadersOriginSlugRoute
   LfgIdManualreportRoute: typeof LfgIdManualreportRoute
   TournamentNumTableRoute: typeof TournamentNumTableRoute
@@ -1039,6 +1052,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TournamentNumRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/recap-portrait/$slug': {
+      id: '/api/recap-portrait/$slug'
+      path: '/api/recap-portrait/$slug'
+      fullPath: '/api/recap-portrait/$slug'
+      preLoaderRoute: typeof ApiRecapPortraitSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/leaders/$origin/$slug': {
       id: '/leaders/$origin/$slug'
       path: '/leaders/$origin/$slug'
@@ -1125,6 +1145,7 @@ const rootRouteChildren: RootRouteChildren = {
   LeaderboardIndexRoute: LeaderboardIndexRoute,
   RewardsIndexRoute: RewardsIndexRoute,
   StatsIndexRoute: StatsIndexRoute,
+  ApiRecapPortraitSlugRoute: ApiRecapPortraitSlugRoute,
   LeadersOriginSlugRoute: LeadersOriginSlugRoute,
   LfgIdManualreportRoute: LfgIdManualreportRoute,
   TournamentNumTableRoute: TournamentNumTableRoute,

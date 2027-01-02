@@ -146,3 +146,9 @@
 - [x] Add recap link, personal page and coordinated once-dismissed popup.
 - [x] Verify live-data totals, desktop/mobile recap, match navigation and build.
 - [ ] Verify automatic popup and account-wide dismissal with a real sign-in — blocked because the user-managed Supabase connection cannot supply a browser session.
+
+# Recap insights and mobile sharing
+- [x] Add leader/mode performance and historical Elo rival expectations.
+- [x] Add personalized 1080×1350 image with branding and .cc referral link, preview, download and mobile sharing.
+- [x] Clarify VP score comparisons and verify 9 tests, real-player insights, PNG download and 353px layout.
+- [ ] Verify native mobile share sheet on a real supported phone — unavailable in headless desktop Chromium.

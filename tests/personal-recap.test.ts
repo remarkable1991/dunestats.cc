@@ -40,3 +40,24 @@ describe("Personal 2026 recap", () => {
     expect(missing.league.peak).toBeNull(); expect(missing.league.ratedGames).toBe(0);
   });
 });
+
+describe('Recap insights',()=>{
+  it('qualifies best leaders/modes at five games and keeps favorites separate',()=>{
+    const games=Array.from({length:6},(_,i)=>game(`${i}`,`2026-12-0${i+1}T00:00:00Z`,10,false,i===5?2:1));
+    games.forEach(g=>{g.board_version='uprising';g.has_rise_of_ix=true;});
+    const r=buildPersonalRecap('alice',games,[],[],[]);
+    expect(r.bestLeader).toMatchObject({name:'Paul',games:6,wins:5,winRate:5/6,averagePlacement:7/6});
+    expect(r.bestMode?.name).toBe('Uprising · Rise of Ix');
+    expect(buildPersonalRecap('alice',games.slice(0,4),[],[],[]).bestLeader).toBeNull();
+  });
+  it('uses pre-game Elo including imports, ties as half points, and no current-rating lookup',()=>{
+    const a=game('a','2026-12-01T00:00:00Z');
+    const b=game('b','2026-12-02T00:00:00Z');b.game_results[1].placement=1;
+    const rows=[{game_id:'seed',player_name:'Alice',elo_delta_overall:400,games:{created_at:'2026-06-25T00:00:00Z'}},...[a,b].flatMap(g=>g.game_results.map(s=>({game_id:g.id,player_name:s.player_name,elo_delta_overall:s.elo_delta_overall,games:{created_at:g.created_at}})))];
+    const r=buildPersonalRecap('alice',[a,b],[],[],[],rows);
+    expect(r.rivals[0].compared).toBe(2);expect(r.rivals[0].actual).toBe(1.5);
+    expect(r.rivals[0].expected).toBeCloseTo(1/(1+10**(-400/400))+1/(1+10**(-420/400)),8);
+    expect(r.biggestWin).toMatchObject({points:12,opponentPoints:9,margin:3});
+    expect(buildPersonalRecap('alice',[a],[],[],[]).rivals[0].compared).toBe(0);
+  });
+});
